@@ -4,7 +4,7 @@
 // The real app and the test copy share one origin, so each cache name carries its scope
 // and a service worker only ever clears its own old caches.
 const SCOPE = self.registration.scope;
-const CACHE = 'griffbuch-v10@' + SCOPE;
+const CACHE = 'griffbuch-v11@' + SCOPE;
 const ASSETS = [
   './', './index.html', './css/app.css',
   './js/i18n.js', './js/core.js', './js/icon.js', './js/logbook.js', './js/plan.js', './js/wizard.js', './js/flex.js', './js/season.js', './js/app.js',
@@ -22,7 +22,7 @@ self.addEventListener('activate', event => {
   const legacy = /griffbuch-test/.test(SCOPE) ? null : 'griffbuch-v1';
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => (k.endsWith('@' + SCOPE) && k !== CACHE) || k === legacy).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => (k.endsWith('@' + SCOPE) && k !== CACHE && k !== ICON_PREF) || k === legacy).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -59,11 +59,34 @@ async function cacheFirst(request) {
   return res;
 }
 
+/* App icon chosen in the settings (js/icon.js stores { shape, hex } here). The manifest keeps its address, which Chrome
+   needs to update an installed app; only its icons change, to the matching files in icons/. */
+const ICON_PREF = 'edgework-icon@' + SCOPE;
+const MANIFESTS = ['manifest.webmanifest', 'manifest-test.webmanifest'].map(f => SCOPE + f);
+async function manifestWithIcon(request) {
+  const res = await networkFirst(request);
+  let choice = null;
+  try { const hit = await (await caches.open(ICON_PREF)).match('choice'); if (hit) choice = await hit.json(); } catch (e) { }
+  if (!res || !res.ok || !choice || !/^[a-z]+$/.test(choice.shape) || !/^[0-9a-f]{6}$/.test(choice.hex)) return res;
+  try {
+    const m = await res.clone().json(), base = `icons/${choice.shape}-${choice.hex}`;
+    m.icons = [
+      { src: `${base}-192.png`, sizes: '192x192', type: 'image/png' },
+      { src: `${base}-512.png`, sizes: '512x512', type: 'image/png' },
+      { src: `${base}-512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+    ];
+    m.theme_color = '#' + choice.hex.toUpperCase();
+    return new Response(JSON.stringify(m), { headers: { 'Content-Type': 'application/manifest+json' } });
+  } catch (e) { return res; }
+}
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin === self.location.origin && url.href.startsWith(SCOPE)) {
+  if (MANIFESTS.includes(url.origin + url.pathname)) {
+    event.respondWith(manifestWithIcon(req));
+  } else if (url.origin === self.location.origin && url.href.startsWith(SCOPE)) {
     event.respondWith(networkFirst(req));
   } else if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
     event.respondWith(cacheFirst(req));
