@@ -73,7 +73,7 @@ const I18N = {
     ph_paste: 'Exportierten Text hier einfügen', b_paste: 'Text importieren', b_none: 'Noch nichts zum Sichern.', b_saved: 'Sicherung gespeichert',
     b_bad: 'Die Datei ist keine Griffbuch-Sicherung.', b_imported: '{n} Einträge importiert', b_dupes: 'Alle Einträge waren schon vorhanden',
     b_plan_imported: 'Plan übernommen', b_paste_first: 'Füge zuerst den exportierten Text ein.', s_range_bad: 'Die Hallenskala braucht „bis“ größer als „von“.',
-    test_hint: 'Test-Version: Daten sind getrennt von deiner normalen App.',
+    test_hint: 'Entwickler-Version: Daten sind getrennt von deiner normalen App.',
     /* plan */
     ty_hang: 'Hangboard', ty_kraft: 'Krafttraining', ty_cfree: 'Klettern frei', ty_cend: 'Klettern Ausdauer', ty_cmax: 'Klettern Maximal',
     ty_proj: 'Bouldern / Projektieren', ty_anta: 'Antagonisten / Mobility', ty_rest: 'Ruhetag',
@@ -203,7 +203,7 @@ const I18N = {
     ph_paste: 'Paste exported text here', b_paste: 'Import text', b_none: 'Nothing to back up yet.', b_saved: 'Backup saved',
     b_bad: 'This file is not a Griffbuch backup.', b_imported: '{n} entries imported', b_dupes: 'All entries were already there',
     b_plan_imported: 'Plan imported', b_paste_first: 'Paste the exported text first.', s_range_bad: 'The gym scale needs “to” to be larger than “from”.',
-    test_hint: 'Test version: data is kept apart from your normal app.',
+    test_hint: 'Developer version: data is kept apart from your normal app.',
     ty_hang: 'Hangboard', ty_kraft: 'Strength training', ty_cfree: 'Free climbing', ty_cend: 'Endurance climbing', ty_cmax: 'Max climbing',
     ty_proj: 'Bouldering / projecting', ty_anta: 'Antagonists / mobility', ty_rest: 'Rest day',
     g_endu: 'Endurance', g_pe: 'Power endurance', g_max: 'Max strength', g_power: 'Power', g_tech: 'Technique', g_base: 'Base',

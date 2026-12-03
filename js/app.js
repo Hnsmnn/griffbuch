@@ -2,9 +2,12 @@
 /* Startup. Runs after all other scripts are loaded. */
 if (IS_TEST) {
   $('#testbadge').hidden = false;
-  document.title = 'Griffbuch Test';
-  $('meta[name="apple-mobile-web-app-title"]').setAttribute('content', 'Griffbuch Test');
+  document.title = 'Griffbuch Dev';
+  $('meta[name="apple-mobile-web-app-title"]').setAttribute('content', 'Griffbuch Dev');
+  $('meta[name="theme-color"]').setAttribute('content', '#C2416B');
   $('link[rel="manifest"]').setAttribute('href', 'manifest-test.webmanifest');
+  $('link[rel="icon"]').setAttribute('href', 'icon-dev.svg');
+  $('link[rel="apple-touch-icon"]').setAttribute('href', 'apple-touch-icon-dev.png');
 }
 applyI18n();
 $('#testbadge').title = t('test_hint');

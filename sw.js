@@ -9,7 +9,8 @@ const ASSETS = [
   './', './index.html', './css/app.css',
   './js/i18n.js', './js/core.js', './js/logbook.js', './js/plan.js', './js/app.js',
   './manifest.webmanifest', './manifest-test.webmanifest',
-  './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'
+  './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
+  './icon-dev.svg', './icon-192-dev.png', './icon-512-dev.png', './apple-touch-icon-dev.png'
 ];
 const NETWORK_TIMEOUT = 3500;
 
