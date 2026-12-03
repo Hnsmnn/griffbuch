@@ -32,7 +32,7 @@
 
 <div class="app">
   <header>
-    <h1>Griffbuch<span class="testbadge" id="testbadge" hidden>DEV</span><small data-i="app_sub">Hangboard, Kraft &amp; Ascents</small></h1>
+    <div class="brand"><span class="appicon" id="appicon" aria-hidden="true"></span><h1>Griffbuch<span class="testbadge" id="testbadge" hidden>DEV</span><small data-i="app_sub">Hangboard, Kraft &amp; Ascents</small></h1></div>
     <button type="button" class="gear" id="gear" aria-pressed="false" data-ial="settings" aria-label="Einstellungen">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     </button>
@@ -227,6 +227,14 @@
       </div>
     </div>
     <div class="card">
+      <h2 data-i="s_icon">App-Icon</h2>
+      <div class="icon-pick" id="s-icons"></div>
+      <div class="lbl" data-i="s_icon_color">Farbe</div>
+      <div class="row" id="s-swatches"></div>
+      <p class="prefill" data-i="s_icon_hint"></p>
+      <div class="row"><button type="button" class="btn ghost small" id="s-icon-reset" data-i="s_icon_reset" hidden>Standard wiederherstellen</button></div>
+    </div>
+    <div class="card">
       <h2 data-i="s_bw">Körpergewicht</h2>
       <label class="f"><span>kg</span><input type="number" id="s-bw" inputmode="decimal" step="0.1" placeholder="68"></label>
       <p class="prefill" data-i="s_bw_hint"></p>
@@ -310,6 +318,7 @@
 
 <script src="js/i18n.js"></script>
 <script src="js/core.js"></script>
+<script src="js/icon.js"></script>
 <script src="js/logbook.js"></script>
 <script src="js/plan.js"></script>
 <script src="js/wizard.js"></script>

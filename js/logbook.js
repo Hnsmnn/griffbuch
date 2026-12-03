@@ -504,6 +504,7 @@ function renderSettings() {
     ? P.types.map(x => `<div class="row"><span>${esc(x.name)}</span><button type="button" class="btn danger small" data-deltype="${esc(x.id)}">${esc(t('del'))}</button></div>`).join('')
     : hintP(t('s_types_none'));
   showLastBackup();
+  renderIconSettings();
 }
 $('#s-types').addEventListener('click', ev => {
   const b = ev.target.closest('[data-deltype]'); if (!b) return;

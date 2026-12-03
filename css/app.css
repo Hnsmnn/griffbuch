@@ -299,3 +299,14 @@ details.wz-rules[open] summary { margin-bottom: 8px; }
 .pill.goal { background: var(--accent-soft); color: var(--accent); }
 .btn.fx-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; }
 .btn.fx-opt span { font-weight: 400; font-size: 0.86rem; opacity: .85; }
+/* app icon */
+.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.appicon { width: 44px; height: 44px; flex: none; }
+.appicon svg, .icon-prev svg { width: 100%; height: 100%; display: block; }
+.icon-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.icon-opt { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); font: 500 0.85rem var(--font-body); cursor: pointer; }
+.icon-opt[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.icon-prev { width: 64px; height: 64px; }
+.swatch { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); cursor: pointer; padding: 0; position: relative; flex: none; }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink); }
+.swatch.custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
