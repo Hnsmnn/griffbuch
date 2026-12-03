@@ -4,7 +4,7 @@
 // The real app and the test copy share one origin, so each cache name carries its scope
 // and a service worker only ever clears its own old caches.
 const SCOPE = self.registration.scope;
-const CACHE = 'griffbuch-v13@' + SCOPE;
+const CACHE = 'griffbuch-v14@' + SCOPE;
 const ASSETS = [
   './', './index.html', './css/app.css',
   './js/i18n.js', './js/core.js', './js/icon.js', './js/logbook.js', './js/plan.js', './js/wizard.js', './js/flex.js', './js/season.js', './js/app.js',
@@ -15,7 +15,8 @@ const ASSETS = [
 const NETWORK_TIMEOUT = 3500;
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  /* cache: 'reload' so a new version never stores files the browser still holds from the old one. */
+  event.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
@@ -36,7 +37,9 @@ function withTimeout(promise, ms) {
 
 async function networkFirst(request) {
   const cache = await caches.open(CACHE);
-  const network = fetch(request).then(res => {
+  /* Always ask the server (GitHub Pages lets the browser keep files for 10 minutes): otherwise right after an update a new
+     index.html can meet an old script from the HTTP cache. Navigations cannot take options and are not cached that way. */
+  const network = (request.mode === 'navigate' ? fetch(request) : fetch(request, { cache: 'no-cache' })).then(res => {
     if (res && res.ok) cache.put(request, res.clone());
     return res;
   });
