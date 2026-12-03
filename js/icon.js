@@ -51,35 +51,35 @@ function iconPNG(size) {
     img.src = iconURL(ICON.shape, ICON.color);
   });
 }
-let iconManifestURL = null;
+/* The preset colour closest to c (the home screen icon has to be a file on the server, so it uses a preset). */
+function iconNearest(c) {
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const a = rgb(c);
+  return ICON_SWATCHES.reduce((best, s) => {
+    const d = rgb(s).reduce((n, v, i) => n + (v - a[i]) ** 2, 0);
+    return d < best.d ? { s, d } : best;
+  }, { s: ICON_SWATCHES[0], d: Infinity }).s;
+}
+const iconManifest = () => (iconIsDefault() ? null : `icons/${ICON.shape}-${iconNearest(ICON.color).slice(1).toLowerCase()}${IS_TEST ? '-dev' : ''}.webmanifest`);
 async function applyIcon() {
-  const name = IS_TEST ? 'Edgework Dev' : 'Edgework';
   $('meta[name="theme-color"]').setAttribute('content', ICON.color);
   $('link[rel="icon"]').setAttribute('href', iconURL(ICON.shape, ICON.color));
   const head = $('#appicon'); if (head) head.innerHTML = iconSVG(ICON.shape, ICON.color);
   if (iconIsDefault()) {
-    /* The shipped files: nothing generated. */
+    /* The shipped files. */
     $('link[rel="manifest"]').setAttribute('href', IS_TEST ? 'manifest-test.webmanifest' : 'manifest.webmanifest');
     $('link[rel="apple-touch-icon"]').setAttribute('href', IS_TEST ? 'apple-touch-icon-dev.png' : 'apple-touch-icon.png');
     return;
   }
-  const [p180, p192, p512] = await Promise.all([iconPNG(180), iconPNG(192), iconPNG(512)]);
-  if (!p512) return;
-  $('link[rel="apple-touch-icon"]').setAttribute('href', p180);
-  const here = new URL('./', location.href).href;
-  const man = {
-    id: here, name, short_name: IS_TEST ? 'EW Dev' : name, description: 'Trainingslog für Hangboard und Krafttraining', lang: S.lang,
-    start_url: here, scope: here, display: 'standalone', orientation: 'portrait', background_color: '#EDF1F0', theme_color: ICON.color,
-    icons: [
-      { src: p192, sizes: '192x192', type: 'image/png' }, { src: p512, sizes: '512x512', type: 'image/png' },
-      { src: p512, sizes: '512x512', type: 'image/png', purpose: 'maskable' }
-    ]
-  };
-  if (iconManifestURL) URL.revokeObjectURL(iconManifestURL);
-  iconManifestURL = URL.createObjectURL(new Blob([JSON.stringify(man)], { type: 'application/manifest+json' }));
-  $('link[rel="manifest"]').setAttribute('href', iconManifestURL);
+  /* Home screen (Android/Chrome): a fixed manifest per shape and preset colour in icons/. Chrome compares it with the
+     installed app at launch and updates the icon in the background (same id, so it stays the same app with the same data). */
+  const man = iconManifest();
+  $('link[rel="manifest"]').setAttribute('href', man);
+  /* iPhone reads the touch icon only when the app is added; a generated one keeps the exact colour. */
+  const p180 = await iconPNG(180);
+  if (p180) $('link[rel="apple-touch-icon"]').setAttribute('href', p180);
 }
-function saveIcon() { try { localStorage.setItem(ICON_KEY, JSON.stringify(ICON)); } catch (e) { } applyIcon(); renderIconSettings(); }
+function saveIcon() { ICON.man = iconManifest(); try { localStorage.setItem(ICON_KEY, JSON.stringify(ICON)); } catch (e) { } applyIcon(); renderIconSettings(); }
 
 /* ---------- settings card ---------- */
 function renderIconSettings() {
@@ -111,10 +111,10 @@ document.addEventListener('change', ev => { if (ev.target.id === 's-icolor') { I
 Object.assign(I18N.de, {
   s_icon: 'App-Icon', s_icon_board: 'Hangboard', s_icon_hold: 'Klettergriff', s_icon_peak: 'Gipfel',
   s_icon_color: 'Farbe', s_icon_own: 'Eigene Farbe', s_icon_reset: 'Standard wiederherstellen',
-  s_icon_hint: 'Gilt sofort in der App und im Browser-Tab. Auf dem Startbildschirm übernimmt das System ein neues Icon erst, wenn du die App dort neu hinzufügst. Auf dem iPhone vorher eine Sicherung speichern: Beim Entfernen der App kann iOS ihre Daten löschen.'
+  s_icon_hint: 'Gilt sofort in der App. Auf Android übernimmt Chrome das Icon auf dem Startbildschirm von selbst: Öffne die App einmal, danach wird sie im Hintergrund aktualisiert, sobald sie geschlossen ist und das Handy im WLAN lädt. Eventuell fragt Chrome im ⋮-Menü nach. Eigene Farben erscheinen dort in der nächstliegenden Vorschlagsfarbe. Auf dem iPhone ändert sich das Icon nur, wenn du die App neu hinzufügst (vorher Sicherung speichern).'
 });
 Object.assign(I18N.en, {
   s_icon: 'App icon', s_icon_board: 'Hangboard', s_icon_hold: 'Climbing hold', s_icon_peak: 'Summit',
   s_icon_color: 'Colour', s_icon_own: 'Custom colour', s_icon_reset: 'Restore default',
-  s_icon_hint: 'Applies right away in the app and browser tab. On the home screen the system only picks up a new icon when you add the app there again. On iPhone save a backup first: removing the app can delete its data.'
+  s_icon_hint: 'Applies right away in the app. On Android Chrome updates the home screen icon by itself: open the app once, then it is updated in the background once it is closed and the phone is charging on Wi-Fi. Chrome may ask in the ⋮ menu. Custom colours show there in the closest preset colour. On iPhone the icon only changes when you add the app again (save a backup first).'
 });

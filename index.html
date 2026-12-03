@@ -22,6 +22,11 @@
     document.querySelector('meta[name="apple-mobile-web-app-title"]').content = 'Edgework Dev';
     document.querySelector('meta[name="theme-color"]').content = '#C2416B';
   }
+  /* A chosen app icon: its manifest (icons/…) right away, so the browser never sees the old one (see js/icon.js). */
+  try {
+    var ic = JSON.parse(localStorage.getItem((/griffbuch-test/.test(location.pathname) ? 'griffbuch-test' : 'griffbuch') + '.icon') || 'null');
+    if (ic && ic.man && /^icons\/[a-z]+-[0-9a-f]{6}(-dev)?\.webmanifest$/.test(ic.man)) document.querySelector('link[rel="manifest"]').href = ic.man;
+  } catch (e) { }
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
