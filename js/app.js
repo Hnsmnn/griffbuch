@@ -20,6 +20,7 @@ setAttempts(null);
 fillBw();
 idleDisplay();
 render();
+maybeShowNews();
 
 /* Phone back button / gesture.
    We keep a stack of spare history entries ("guards") above the first one. Every back press uses
@@ -36,6 +37,7 @@ history.pushState({ gb: 'guard' }, ''); guards = 1;
   topUpGuards();
 }, true));
 function handleBack() {
+  if (closeNews()) return true;
   if (BIG) { closeBig(); return true; }
   if (Date.now() - bigClosedAt < 800) return true; // back already left fullscreen and closed the big view
   if (state.tab === 'plan' && wzBack()) return true;

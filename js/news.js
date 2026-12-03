@@ -1,0 +1,61 @@
+'use strict';
+/* "What's new": shown once after an update that brings new entries here, and on demand from the settings.
+   Add a new release at the TOP of NEWS with the next id. Someone who opens the app for the first time sees nothing
+   (all ids count as seen); the dev and the real app remember separately. */
+const NEWS = [
+  {
+    id: 1, date: '2026-12-03',
+    de: [
+      ['Neuer Name: Edgework', 'Griffbuch heißt jetzt Edgework. Deine Daten bleiben, wie sie sind.'],
+      ['Plan mit Edgework', 'Im Plan beantwortest du ein paar Fragen und bekommst einen fertigen Block mit Einheiten, Übungen, Tests und Ruhetagen.'],
+      ['Saison planen', 'Mehrere Blöcke auf ein Ziel hin: Kletterurlaub, Wettkampf oder Wintertraining, mit Leistungsphase und Tapering.'],
+      ['Feste Abstände', 'Statt fester Wochentage nur Reihenfolge und Pausen. Einheiten lassen sich vorziehen, tauschen oder überspringen, der Plan rückt mit.'],
+      ['App-Icon', 'In den Einstellungen: drei Motive und eine frei wählbare Farbe.'],
+      ['Sicherung', 'Herunterladen oder teilen (z. B. per Mail) und eine Erinnerung, standardmäßig wöchentlich.']
+    ],
+    en: [
+      ['New name: Edgework', 'Griffbuch is now called Edgework. Your data stays as it is.'],
+      ['Plan with Edgework', 'Answer a few questions in the plan and get a ready block with sessions, exercises, tests and rest days.'],
+      ['Plan a season', 'Several blocks towards a goal: a climbing trip, a competition or winter training, with a performance phase and taper.'],
+      ['Fixed gaps', 'Instead of fixed weekdays only order and rests. Sessions can be pulled forward, swapped or skipped, and the plan moves along.'],
+      ['App icon', 'In the settings: three designs and any colour you like.'],
+      ['Backup', 'Download or share (e.g. by email), plus a reminder, weekly by default.']
+    ]
+  }
+];
+const NEWS_KEY = NS + '.newsSeen';
+const newsLatest = () => (NEWS.length ? NEWS[0].id : 0);
+
+function newsHTML(list) {
+  return list.map(r => `<div class="news-rel"><div class="lbl">${esc(dayDate(r.date))}${r.date.slice(0, 4) !== todayStr().slice(0, 4) ? '.' + r.date.slice(0, 4) : ''}</div>
+    <ul class="news-list">${(r[S.lang] || r.de).map(([h, d]) => `<li><b>${esc(h)}</b><span>${esc(d)}</span></li>`).join('')}</ul></div>`).join('');
+}
+function openNews(list, title) {
+  const dlg = $('#newsdlg');
+  $('#news-t').textContent = title;
+  $('#news-body').innerHTML = newsHTML(list);
+  dlg.hidden = false;
+  $('#news-ok').focus();
+}
+function closeNews() {
+  const dlg = $('#newsdlg');
+  if (dlg.hidden) return false;
+  dlg.hidden = true;
+  try { localStorage.setItem(NEWS_KEY, String(newsLatest())); } catch (e) { }
+  return true;
+}
+/* At startup: new entries since the last visit, but only for people who already used the app. */
+function maybeShowNews() {
+  let seen = null; try { seen = localStorage.getItem(NEWS_KEY); } catch (e) { }
+  const used = state.entries.length || P.blocks.length || P.templates.length;
+  if (seen == null && !used) { try { localStorage.setItem(NEWS_KEY, String(newsLatest())); } catch (e) { } return; }
+  const fresh = NEWS.filter(r => r.id > (Number(seen) || 0));
+  if (fresh.length) openNews(fresh, t('news_title'));
+}
+$('#news-ok').addEventListener('click', closeNews);
+$('#newsdlg').addEventListener('click', ev => { if (ev.target.id === 'newsdlg') closeNews(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeNews(); });
+$('#s-news').addEventListener('click', () => openNews(NEWS, t('news_all')));
+
+Object.assign(I18N.de, { news_title: 'Neu in Edgework', news_all: 'Neuigkeiten', news_ok: 'Alles klar', news_show: 'Neuigkeiten anzeigen' });
+Object.assign(I18N.en, { news_title: 'New in Edgework', news_all: 'What’s new', news_ok: 'Got it', news_show: 'Show what’s new' });

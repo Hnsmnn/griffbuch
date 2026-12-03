@@ -311,3 +311,9 @@ details.wz-rules[open] summary { margin-bottom: 8px; }
 .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink); }
 .swatch.custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; border: 0; padding: 0; }
 .bk-remind { border-left: 6px solid var(--c2); display: flex; flex-direction: column; gap: 6px; }
+/* what's new */
+.news-box { max-width: 420px; max-height: calc(100vh - 32px); }
+.news-body { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.news-list { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+.news-list li b { display: block; }
+.news-list li span { color: var(--muted); font-size: 0.92rem; }
