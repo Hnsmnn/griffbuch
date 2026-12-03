@@ -36,7 +36,9 @@ function defaultSettings() {
     lvl: { top: 5, weeks: 8, ptsWeeks: 1 },
     gap: { on: false, weeks: 4 },
     scales: { boulder: 'font', route: 'french' },
-    gym: { boulder: { on: false, min: 1, max: 9, name: '' }, route: { on: false, min: 1, max: 9, name: '' } }
+    gym: { boulder: { on: false, min: 1, max: 9, name: '' }, route: { on: false, min: 1, max: 9, name: '' } },
+    /* Backup reminder: every n days, 0 = off. */
+    bremind: 7
   };
 }
 function loadSettings() {
@@ -49,7 +51,8 @@ function loadSettings() {
     lvl: { ...d.lvl, ...(s.lvl || {}) },
     gap: { ...d.gap, ...(s.gap || {}) },
     scales: { ...d.scales, ...(s.scales || {}) },
-    gym: { boulder: { ...d.gym.boulder, ...((s.gym || {}).boulder || {}) }, route: { ...d.gym.route, ...((s.gym || {}).route || {}) } }
+    gym: { boulder: { ...d.gym.boulder, ...((s.gym || {}).boulder || {}) }, route: { ...d.gym.route, ...((s.gym || {}).route || {}) } },
+    bremind: Number.isInteger(s.bremind) && s.bremind >= 0 ? s.bremind : d.bremind
   };
 }
 let S = loadSettings();

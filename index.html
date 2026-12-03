@@ -50,6 +50,7 @@
 
   <!-- LOG -->
   <section class="view" id="v-log">
+    <div id="bremind" hidden></div>
     <div id="today" hidden></div>
     <div class="seg" role="group" data-ial="log_type">
       <button type="button" data-lt="hang" aria-pressed="true" data-i="t_hang">Hangboard</button>
@@ -287,10 +288,14 @@
       <p class="status" data-i="saved_local">Gespeichert auf diesem Handy</p>
       <p style="margin:0;color:var(--muted);font-size:.9rem"><span data-i="backup_text"></span> <span id="x-last"></span></p>
       <div class="row">
-        <button type="button" class="btn small" id="x-save" data-i="b_save">Sicherung speichern</button>
+        <button type="button" class="btn small" id="x-save" data-i="bk_download">Herunterladen</button>
+        <button type="button" class="btn small" id="x-share" data-i="bk_share" hidden>Teilen</button>
         <button type="button" class="btn ghost small" id="x-import" data-i="b_import">Sicherung importieren</button>
         <input type="file" id="x-file" accept=".json,application/json,text/plain" hidden>
       </div>
+      <div class="f"><span class="lbl" data-i="bk_remind">Erinnerung</span>
+        <div class="seg" role="group" id="s-bremind" data-ial="bk_remind"></div>
+        <p class="prefill" data-i="bk_remind_hint"></p></div>
       <details>
         <summary style="cursor:pointer;color:var(--muted);font-size:.9rem" data-i="b_paste_s">Als Text einfügen</summary>
         <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">

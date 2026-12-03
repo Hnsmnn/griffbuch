@@ -426,23 +426,69 @@ function showLastBackup() {
   let ts = null; try { ts = localStorage.getItem(LAST_KEY); } catch (e) { }
   $('#x-last').textContent = ts ? t('last_backup', { date: new Date(+ts).toLocaleDateString(locale()) }) : '';
 }
-$('#x-save').addEventListener('click', async () => {
-  if (!state.entries.length && !P.blocks.length) { toast(t('b_none')); return; }
-  const name = (IS_TEST ? 'edgework-dev-backup-' : 'edgework-backup-') + todayStr() + '.json';
-  const blob = new Blob([exportJSON()], { type: 'application/json' });
-  const done = () => { try { localStorage.setItem(LAST_KEY, String(Date.now())); } catch (e) { } showLastBackup(); };
-  try {
-    const file = new File([blob], name, { type: 'application/json' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: 'Edgework' });
-      done(); return;
-    }
-  } catch (e) { if (e && e.name === 'AbortError') return; }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = name;
+/* Export: download as a file, or share (mail, messenger, cloud …) where the phone supports sharing files. */
+const backupName = () => (IS_TEST ? 'edgework-dev-backup-' : 'edgework-backup-') + todayStr() + '.json';
+const backupFile = () => new File([exportJSON()], backupName(), { type: 'application/json' });
+const canShareFiles = () => {
+  try { return !!(navigator.canShare && navigator.share && navigator.canShare({ files: [new File(['{}'], 'x.json', { type: 'application/json' })] })); } catch (e) { return false; }
+};
+function backupDone() {
+  try { localStorage.setItem(LAST_KEY, String(Date.now())); localStorage.removeItem(SNOOZE_KEY); } catch (e) { }
+  showLastBackup(); renderBackupReminder();
+}
+function hasBackupData() { if (!state.entries.length && !P.blocks.length) { toast(t('b_none')); return false; } return true; }
+function backupDownload() {
+  if (!hasBackupData()) return;
+  const f = backupFile(), a = document.createElement('a');
+  a.href = URL.createObjectURL(f); a.download = f.name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  done(); toast(t('b_saved'));
+  backupDone(); toast(t('b_saved'));
+}
+async function backupShare() {
+  if (!hasBackupData()) return;
+  try {
+    await navigator.share({ files: [backupFile()], title: t('bk_share_title'), text: t('bk_share_text', { date: new Date().toLocaleDateString(locale()) }) });
+    backupDone(); toast(t('bk_shared'));
+  } catch (e) { if (!e || e.name !== 'AbortError') toast(t('bk_share_fail')); }
+}
+$('#x-save').addEventListener('click', backupDownload);
+$('#x-share').addEventListener('click', backupShare);
+
+/* Reminder: a banner above "planned for today" once the last backup is older than the chosen interval
+   (without any backup: once the oldest entry is). "Later" hides it for a day. */
+const SNOOZE_KEY = NS + '.backupSnooze';
+const BK_STEPS = [0, 3, 7, 14, 30];
+function backupAge() {
+  let last = null, snooze = null;
+  try { last = +localStorage.getItem(LAST_KEY) || null; snooze = +localStorage.getItem(SNOOZE_KEY) || null; } catch (e) { }
+  const since = last || (state.entries.length ? Math.min(...state.entries.map(e => e.ts)) : null);
+  return { last, snooze, days: since ? Math.floor((Date.now() - since) / 864e5) : null };
+}
+function renderBackupReminder() {
+  const box = $('#bremind'); if (!box) return;
+  const a = backupAge(), due = S.bremind > 0 && (state.entries.length || P.blocks.length) && a.days != null && a.days >= S.bremind && !(a.snooze && a.snooze > Date.now());
+  box.hidden = !due;
+  if (!due) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="card bk-remind"><b>${esc(t(a.last ? 'bk_due' : 'bk_due_never', { n: a.days }))}</b>
+    <span class="prefill">${esc(t('bk_due_hint'))}</span>
+    <div class="row"><button type="button" class="btn small" data-bk="download">${esc(t('bk_download'))}</button>
+      ${canShareFiles() ? `<button type="button" class="btn small" data-bk="share">${esc(t('bk_share'))}</button>` : ''}
+      <button type="button" class="btn ghost small" data-bk="later">${esc(t('bk_later'))}</button></div></div>`;
+}
+$('#bremind').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-bk]'); if (!b) return;
+  if (b.dataset.bk === 'download') backupDownload();
+  else if (b.dataset.bk === 'share') backupShare();
+  else { try { localStorage.setItem(SNOOZE_KEY, String(Date.now() + 864e5)); } catch (e) { } renderBackupReminder(); }
+});
+function renderBackupSettings() {
+  $('#x-share').hidden = !canShareFiles();
+  $('#s-bremind').innerHTML = BK_STEPS.map(n => `<button type="button" data-bkn="${n}" aria-pressed="${S.bremind === n}">${esc(t('bk_n' + n))}</button>`).join('');
+}
+$('#s-bremind').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-bkn]'); if (!b) return;
+  S.bremind = Number(b.dataset.bkn); saveSettings(); renderBackupSettings(); renderBackupReminder();
 });
 /* Adds plan parts from a backup that are not here yet (matched by id). */
 function mergePlan(p) {
@@ -504,6 +550,7 @@ function renderSettings() {
     ? P.types.map(x => `<div class="row"><span>${esc(x.name)}</span><button type="button" class="btn danger small" data-deltype="${esc(x.id)}">${esc(t('del'))}</button></div>`).join('')
     : hintP(t('s_types_none'));
   showLastBackup();
+  renderBackupSettings();
   renderIconSettings();
 }
 $('#s-types').addEventListener('click', ev => {
@@ -1196,7 +1243,7 @@ function render() {
   fillExList();
   fillAreaList();
   initialPrefill();
-  if (state.tab === 'log') renderToday();
+  if (state.tab === 'log') { renderBackupReminder(); renderToday(); }
   if (state.tab === 'hist') renderHist();
   if (state.tab === 'prog') renderProg();
   if (state.tab === 'settings') renderSettings();
@@ -1318,3 +1365,22 @@ $('#tm-log').addEventListener('click', () => {
   toast(t('tm_logged'));
 });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && T.iv && !T.paused) requestWake(); });
+
+Object.assign(I18N.de, {
+  bk_download: 'Herunterladen', bk_share: 'Teilen', bk_share_title: 'Edgework-Sicherung', bk_share_text: 'Sicherung vom {date}',
+  bk_shared: 'Sicherung geteilt', bk_share_fail: 'Teilen hat nicht geklappt. Lade die Sicherung stattdessen herunter.',
+  bk_remind: 'Erinnerung', bk_remind_hint: 'Erinnert dich beim Öffnen der App an eine neue Sicherung, wenn die letzte älter ist.',
+  bk_n0: 'Aus', bk_n3: '3 Tage', bk_n7: 'Wöchentlich', bk_n14: '2 Wochen', bk_n30: 'Monatlich',
+  bk_due: 'Deine letzte Sicherung ist {n} Tage alt.', bk_due_never: 'Du hast noch keine Sicherung gespeichert.',
+  bk_due_hint: 'Deine Daten liegen nur auf diesem Handy. Speichere oder teile eine Sicherung, z. B. per Mail an dich selbst.',
+  bk_later: 'Später'
+});
+Object.assign(I18N.en, {
+  bk_download: 'Download', bk_share: 'Share', bk_share_title: 'Edgework backup', bk_share_text: 'Backup from {date}',
+  bk_shared: 'Backup shared', bk_share_fail: 'Sharing did not work. Download the backup instead.',
+  bk_remind: 'Reminder', bk_remind_hint: 'Reminds you to make a new backup when you open the app and the last one is older.',
+  bk_n0: 'Off', bk_n3: '3 days', bk_n7: 'Weekly', bk_n14: '2 weeks', bk_n30: 'Monthly',
+  bk_due: 'Your last backup is {n} days old.', bk_due_never: 'You have not saved a backup yet.',
+  bk_due_hint: 'Your data lives only on this phone. Save or share a backup, e.g. by email to yourself.',
+  bk_later: 'Later'
+});
