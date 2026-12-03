@@ -40,7 +40,7 @@ function setWeekMode(b, w, m) {
   if (b.overrides) delete b.overrides[w];
 }
 const findSession = (b, w, sid) => weekSessions(b, w).find(s => s.id === sid);
-const sessDate = (b, w, s) => addDays(b.start, w * 7 + s.day);
+const sessDate = (b, w, s) => (isFlex(b) ? flexDate(b, flexK(b, w, s)) : addDays(b.start, w * 7 + s.day));
 const countable = s => typeFam(s.type) !== 'rest';
 const isDone = (date, sid) => P.done.some(d => d.date === date && d.sid === sid);
 const sessLabel = s => s.name || typeName(s.type);
@@ -304,6 +304,7 @@ function blockFormHTML(pg) {
     <label class="f"><span>${esc(t('b_start'))}</span><span class="hint">${esc(t('b_start_hint'))}</span><input type="date" id="bf-start" value="${v.start}"></label>
     <label class="f"><span>${esc(t('b_weeks'))}</span><span class="hint">1–52</span><input type="number" id="bf-weeks" inputmode="numeric" min="1" max="52" value="${v.weeks}"></label>
     <label class="check full"><input type="checkbox" id="bf-deload"${v.deload ? ' checked' : ''}><span><b>${esc(t('b_deload'))}</b><span class="hint">${esc(t('b_deload_hint'))}</span></span></label>
+    <label class="check full"><input type="checkbox" id="bf-flex"${isFlex(b) ? ' checked' : ''}><span><b>${esc(t('bf_flex'))}</b><span class="hint">${esc(t('bf_flex_hint'))}</span></span></label>
     <div class="full"><div class="lbl">${esc(t('b_color'))}</div><div class="colorpick">${COLORS.map((c, i) => `<button type="button" style="background:${c}" data-act="bfcolor" data-c="${i}" aria-pressed="${i === pg.color}" aria-label="${i + 1}"></button>`).join('')}</div></div>
   </div><p class="err" id="bf-err"></p><button type="button" class="btn" data-act="saveblock">${esc(t('b_save'))}</button></div>`;
 }
@@ -317,14 +318,18 @@ function saveBlock(pg) {
   const clash = overlapping(start, weeks, pg.id);
   if (clash) { err.textContent = t('e_overlap', { name: clash.name }); return; }
   const fields = { name, goal: $('#bf-goal').value, goalText: $('#bf-goalc').value.trim(), start, weeks, deload: $('#bf-deload').checked, color: pg.color };
+  const fx = $('#bf-flex').checked;
   if (pg.id) {
-    const b = findBlock(pg.id);
+    const b = findBlock(pg.id), moved = b.start !== start;
     Object.assign(b, fields);
+    if (!fx) delete b.flex;
+    else if (!b.flex || (moved && b.flex.next === 0)) flexInit(b);
     Object.keys(b.overrides || {}).forEach(k => { if (Number(k) >= weeks) delete b.overrides[k]; });
     Object.keys(b.weekMode || {}).forEach(k => { if (Number(k) >= weeks) delete b.weekMode[k]; });
     savePlan(); goBack();
   } else {
     const b = { id: newId('b'), ...fields, sessions: [], overrides: {} };
+    if (fx) flexInit(b);
     P.blocks.push(b); savePlan();
     replaceTop({ p: 'block', id: b.id, w: 'tpl' });
   }
@@ -341,7 +346,8 @@ function sessRowHTML(b, w, s) {
 }
 function blockHTML(pg) {
   const b = findBlock(pg.id), w = pg.w;
-  const today = todayStr(), curW = blockAt(today) === b ? weekOf(b, today) : -1;
+  const today = todayStr(), flex = isFlex(b);
+  const curW = flex ? (flexLen(b) ? Math.floor(b.flex.next / flexLen(b)) : -1) : blockAt(today) === b ? weekOf(b, today) : -1;
   const head = `<div class="card" style="border-left:6px solid ${COLORS[b.color || 0]}"><h2>${esc(b.name)}</h2>
     <p class="prefill">${esc(goalName(b))} · ${esc(dayDate(b.start))}–${esc(dayDate(addDays(blockEnd(b), -1)))} · ${b.weeks} ${esc(t('b_weeks'))}${b.deload ? ' · ' + esc(t('deload')) : ''}</p>
     <div class="row"><button type="button" class="btn ghost small" data-act="editblock">${esc(t('bv_edit'))}</button>
@@ -366,12 +372,16 @@ function blockHTML(pg) {
       <span>${esc(t(mode === 'custom' ? 'bv_adjusted' : mode === 'B' ? 'wm_followsB' : 'wm_followsA'))}</span>
       ${mode === 'custom' ? `<div class="row"><button type="button" class="btn ghost small" data-act="copyweek">${esc(t('cw_btn'))}</button></div>` : ''}</div>`;
   }
+  if (flex) {
+    banner = flexBannerHTML(b) + (isTplW(w) ? `<div class="banner">${esc(t('fx_tpl_hint'))}</div>` : '') + banner;
+    if (!isTplW(w)) return `${head}${chips}${banner}<div class="card">${flexWeekHTML(b, w)}</div>`;
+  }
   const sessions = weekSessions(b, w), editable = !!editableSessions(b, w);
   let days = '';
   for (let d = 0; d < 7; d++) {
     const date = isTplW(w) ? null : addDays(b.start, w * 7 + d);
     const list = sessions.filter(s => s.day === d);
-    days += `<div class="dayrow"><div class="dayhead"><span>${esc(t('dl' + d))}${date ? ` <small>${esc(dayDate(date))}</small>` : ''}${date === today ? ` <span class="pill today">${esc(t('today'))}</span>` : ''}</span>
+    days += `<div class="dayrow"><div class="dayhead"><span>${esc(flex ? t('fx_day', { n: d + 1 }) : t('dl' + d))}${date ? ` <small>${esc(dayDate(date))}</small>` : ''}${date === today ? ` <span class="pill today">${esc(t('today'))}</span>` : ''}</span>
       ${editable ? `<button type="button" class="add" data-act="addsess" data-d="${d}">${esc(t('add_session'))}</button>` : ''}</div>
       ${list.map(s => sessRowHTML(b, w, s)).join('')}</div>`;
   }
@@ -632,7 +642,13 @@ function logSess(b, w, s) {
 function afterSaveLink(entry) {
   const L = state.planLink;
   if (!L || L.kind !== entry.type) return;
-  P.done.push({ date: L.date, sid: L.s, iid: L.i, entryId: entry.id });
+  const b = findBlock(L.b), s = b && findSession(b, L.w, L.s);
+  if (isFlex(b) && s) {
+    /* Fixed gaps: the session counts on the day it was logged, and the next ones move along. */
+    const date = dateKey(entry.ts), k = flexK(b, L.w, s);
+    P.done.push({ date, sid: L.s, iid: L.i, entryId: entry.id });
+    if (k === b.flex.next) flexMark(b, k, date);
+  } else P.done.push({ date: L.date, sid: L.s, iid: L.i, entryId: entry.id });
   savePlan();
   state.planLink = null; renderPlanLink(); renderToday();
   toast(t('linked_done'));
@@ -656,7 +672,10 @@ function todaySessHTML(b, w, s) {
     ${items ? `<div>${items}</div>` : ''}${logBtn}`;
 }
 function renderToday() {
-  const box = $('#today'), day = todayStr(), b = blockAt(day);
+  const box = $('#today'), day = todayStr(), fb = flexActive(day);
+  if (fb) { const html = flexTodayHTML(fb); box.hidden = !html; box.innerHTML = html; return; }
+  let b = blockAt(day);
+  if (isFlex(b)) b = null;
   const w = b ? weekOf(b, day) : 0;
   const list = b ? weekSessions(b, w).filter(s => s.day === dayIdx(day)) : [];
   if (!list.length) { box.hidden = true; box.innerHTML = ''; return; }
@@ -741,7 +760,11 @@ const ACTS = {
     if (el.closest('#today')) openPlanAt([{ p: 'block', id: page.id, w: page.w }, page]);
     else go(page);
   },
-  toggledone(el) { const c = ctxOf(el); if (!c.s) return; toggleDone(sessDate(c.b, c.w, c.s), c.s.id); render(); },
+  toggledone(el) {
+    const c = ctxOf(el); if (!c.s) return;
+    if (isFlex(c.b)) flexToggle(c.b, c.w, c.s); else toggleDone(sessDate(c.b, c.w, c.s), c.s.id);
+    render();
+  },
   bfcolor(el) { navTop().color = Number(el.dataset.c); $$('[data-act="bfcolor"]').forEach(x => x.setAttribute('aria-pressed', x === el)); },
   saveblock: () => saveBlock(navTop()),
   createsess: () => createSession(navTop()),

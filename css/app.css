@@ -289,3 +289,4 @@ div.f { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 details.wz-rules summary { cursor: pointer; font-weight: 600; }
 details.wz-rules[open] summary { margin-bottom: 8px; }
 .wz-x { border: 0; background: transparent; color: var(--muted); font-size: 1.4rem; width: 2.4rem; height: 2.4rem; border-radius: 8px; cursor: pointer; }
+.wz-it { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
