@@ -9,10 +9,14 @@ const GOALS = ['endu', 'pe', 'max', 'power', 'tech', 'base', 'recov', 'perf'];
 const goalName = b => b.goal === 'custom' ? (b.goalText || t('b_goal_custom')) : t('g_' + b.goal);
 
 /* ---------- model ---------- */
-const blockEnd = b => addDays(b.start, b.weeks * 7);
+/* Blocks with fixed gaps can use a cycle other than 7 days (b.cycle); "weeks" then counts cycles. */
+const cyc = b => (b && b.flex && b.cycle) || 7;
+const cycDays = b => Array.from({ length: cyc(b) }, (_, d) => d);
+const dayLabel = (b, d) => (b && b.flex ? t('fx_day', { n: d + 1 }) : t('dl' + d));
+const blockEnd = b => addDays(b.start, b.weeks * cyc(b));
 const blockAt = day => P.blocks.find(b => day >= b.start && day < blockEnd(b));
 const findBlock = id => P.blocks.find(b => b.id === id);
-const weekOf = (b, day) => Math.floor(daysBetween(b.start, day) / 7);
+const weekOf = (b, day) => Math.floor(daysBetween(b.start, day) / cyc(b));
 const isDeload = (b, w) => !!b.deload && w === b.weeks - 1;
 const isTplW = w => w === 'tpl' || w === 'tplB';
 const isAdjusted = (b, w) => !isTplW(w) && !!(b.overrides && b.overrides[w]);
@@ -45,8 +49,8 @@ const countable = s => typeFam(s.type) !== 'rest';
 const isDone = (date, sid) => P.done.some(d => d.date === date && d.sid === sid);
 const sessLabel = s => s.name || typeName(s.type);
 const parseW = v => (isTplW(v) ? v : Number(v));
-function overlapping(start, weeks, exceptId) {
-  const end = addDays(start, weeks * 7);
+function overlapping(start, weeks, exceptId, days = 7) {
+  const end = addDays(start, weeks * days);
   return P.blocks.find(o => o.id !== exceptId && start < blockEnd(o) && o.start < end);
 }
 /* Countable sessions of a week; with upTo only those on or before that day. */
@@ -124,7 +128,7 @@ function kraftBaseline(it, day) {
 /* The concrete exercise for week w of block b (template items stay as they are). */
 function plannedItem(it, b, w) {
   if (!isAuto(it) || isTplW(w)) return { it, auto: false };
-  const day = addDays(b.start, w * 7), deload = isDeload(b, w);
+  const day = addDays(b.start, w * cyc(b)), deload = isDeload(b, w);
   const pct = deload ? it.auto.start - 10 : it.auto.start + w * it.auto.inc;
   const x = clone(it);
   let missing = false, est = false, base = null;
@@ -193,7 +197,7 @@ function autoSectionHTML(it, b) {
 const reid = list => list.map(s => ({ ...clone(s), id: newId('s'), items: (s.items || []).map(i => ({ ...clone(i), id: newId('i') })) }));
 function dupBlock(b) {
   let start = blockEnd(b), guard = 0;
-  while (overlapping(start, b.weeks, null) && guard++ < 520) start = addDays(start, 7);
+  while (overlapping(start, b.weeks, null, cyc(b)) && guard++ < 520) start = addDays(start, 7);
   const nb = { ...clone(b), id: newId('b'), start, color: ((b.color || 0) + 1) % COLORS.length, sessions: reid(b.sessions), sessionsB: reid(b.sessionsB || []), overrides: {} };
   Object.entries(b.overrides || {}).forEach(([k, v]) => { nb.overrides[k] = reid(v); });
   P.blocks.push(nb); savePlan();
@@ -304,7 +308,8 @@ function blockFormHTML(pg) {
     <label class="f"><span>${esc(t('b_start'))}</span><span class="hint">${esc(t('b_start_hint'))}</span><input type="date" id="bf-start" value="${v.start}"></label>
     <label class="f"><span>${esc(t('b_weeks'))}</span><span class="hint">1–52</span><input type="number" id="bf-weeks" inputmode="numeric" min="1" max="52" value="${v.weeks}"></label>
     <label class="check full"><input type="checkbox" id="bf-deload"${v.deload ? ' checked' : ''}><span><b>${esc(t('b_deload'))}</b><span class="hint">${esc(t('b_deload_hint'))}</span></span></label>
-    <label class="check full"><input type="checkbox" id="bf-flex"${isFlex(b) ? ' checked' : ''}><span><b>${esc(t('bf_flex'))}</b><span class="hint">${esc(t('bf_flex_hint'))}</span></span></label>
+    <label class="check full"><input type="checkbox" id="bf-flex" data-chg="bfflex"${isFlex(b) ? ' checked' : ''}><span><b>${esc(t('bf_flex'))}</b><span class="hint">${esc(t('bf_flex_hint'))}</span></span></label>
+    <label class="f" id="bf-cycle-l"${isFlex(b) ? '' : ' hidden'}><span>${esc(t('bf_cycle'))}</span><span class="hint">${esc(t('bf_cycle_hint'))}</span><input type="number" id="bf-cycle" inputmode="numeric" min="3" max="14" value="${cyc(b)}"></label>
     <div class="full"><div class="lbl">${esc(t('b_color'))}</div><div class="colorpick">${COLORS.map((c, i) => `<button type="button" style="background:${c}" data-act="bfcolor" data-c="${i}" aria-pressed="${i === pg.color}" aria-label="${i + 1}"></button>`).join('')}</div></div>
   </div><p class="err" id="bf-err"></p><button type="button" class="btn" data-act="saveblock">${esc(t('b_save'))}</button></div>`;
 }
@@ -314,16 +319,19 @@ function saveBlock(pg) {
   if (!name) { err.textContent = t('e_bname'); return; }
   if (!raw) { err.textContent = t('e_bstart'); return; }
   if (!(weeks >= 1 && weeks <= 52)) { err.textContent = t('e_bweeks'); return; }
-  const start = mondayOf(raw);
-  const clash = overlapping(start, weeks, pg.id);
+  const start = mondayOf(raw), fx = $('#bf-flex').checked;
+  const cycle = fx ? Math.max(3, Math.min(14, parseInt($('#bf-cycle').value, 10) || 7)) : 7;
+  const clash = overlapping(start, weeks, pg.id, cycle);
   if (clash) { err.textContent = t('e_overlap', { name: clash.name }); return; }
-  const fields = { name, goal: $('#bf-goal').value, goalText: $('#bf-goalc').value.trim(), start, weeks, deload: $('#bf-deload').checked, color: pg.color };
-  const fx = $('#bf-flex').checked;
+  const fields = { name, goal: $('#bf-goal').value, goalText: $('#bf-goalc').value.trim(), start, weeks, deload: $('#bf-deload').checked, color: pg.color, cycle };
   if (pg.id) {
     const b = findBlock(pg.id), moved = b.start !== start;
     Object.assign(b, fields);
     if (!fx) delete b.flex;
     else if (!b.flex || (moved && b.flex.next === 0)) flexInit(b);
+    /* A shorter cycle (or going back to weekdays) moves sessions on dropped days to the last day. */
+    const last = cyc(b) - 1;
+    [b.sessions, b.sessionsB || [], ...Object.values(b.overrides || {})].forEach(l => l.forEach(s => { if (s.day > last) s.day = last; }));
     Object.keys(b.overrides || {}).forEach(k => { if (Number(k) >= weeks) delete b.overrides[k]; });
     Object.keys(b.weekMode || {}).forEach(k => { if (Number(k) >= weeks) delete b.weekMode[k]; });
     savePlan(); goBack();
@@ -349,7 +357,7 @@ function blockHTML(pg) {
   const today = todayStr(), flex = isFlex(b);
   const curW = flex ? (flexLen(b) ? Math.floor(b.flex.next / flexLen(b)) : -1) : blockAt(today) === b ? weekOf(b, today) : -1;
   const head = `<div class="card" style="border-left:6px solid ${COLORS[b.color || 0]}"><h2>${esc(b.name)}</h2>
-    <p class="prefill">${esc(goalName(b))} · ${esc(dayDate(b.start))}–${esc(dayDate(addDays(blockEnd(b), -1)))} · ${b.weeks} ${esc(t('b_weeks'))}${b.deload ? ' · ' + esc(t('deload')) : ''}</p>
+    <p class="prefill">${esc(goalName(b))} · ${esc(dayDate(b.start))}–${esc(dayDate(addDays(blockEnd(b), -1)))} · ${esc(isFlex(b) && cyc(b) !== 7 ? t("fx_cycles", { n: b.weeks, d: cyc(b) }) : b.weeks + " " + t("b_weeks"))}${b.deload ? ' · ' + esc(t('deload')) : ''}</p>
     <div class="row"><button type="button" class="btn ghost small" data-act="editblock">${esc(t('bv_edit'))}</button>
       <button type="button" class="btn ghost small" data-act="dupblock">${esc(t('bv_dup'))}</button>
       ${b.gen ? `<button type="button" class="btn ghost small" data-act="wznextblock">${esc(t('wz_nextblock'))}</button>` : ''}
@@ -378,10 +386,10 @@ function blockHTML(pg) {
   }
   const sessions = weekSessions(b, w), editable = !!editableSessions(b, w);
   let days = '';
-  for (let d = 0; d < 7; d++) {
+  for (let d = 0; d < cyc(b); d++) {
     const date = isTplW(w) ? null : addDays(b.start, w * 7 + d);
     const list = sessions.filter(s => s.day === d);
-    days += `<div class="dayrow"><div class="dayhead"><span>${esc(flex ? t('fx_day', { n: d + 1 }) : t('dl' + d))}${date ? ` <small>${esc(dayDate(date))}</small>` : ''}${date === today ? ` <span class="pill today">${esc(t('today'))}</span>` : ''}</span>
+    days += `<div class="dayrow"><div class="dayhead"><span>${esc(dayLabel(b, d))}${date ? ` <small>${esc(dayDate(date))}</small>` : ''}${date === today ? ` <span class="pill today">${esc(t('today'))}</span>` : ''}</span>
       ${editable ? `<button type="button" class="add" data-act="addsess" data-d="${d}">${esc(t('add_session'))}</button>` : ''}</div>
       ${list.map(s => sessRowHTML(b, w, s)).join('')}</div>`;
   }
@@ -393,7 +401,7 @@ function newSessHTML(pg) {
   const tpls = P.templates.length
     ? `<div class="items">${P.templates.map(x => `<div class="item"><button type="button" class="open" data-act="fromtpl" data-t="${x.id}"><span class="st">${esc(x.name)}</span><span class="sd">${esc(typeName(x.type))} · ${esc(itemsText(x.items))}</span></button><span></span></div>`).join('')}</div>`
     : hintP(t('ns_no_tpl'));
-  return `<div class="card"><h2>${esc(t('ns_title'))} · ${esc(t('dl' + pg.d))}</h2><div class="grid">
+  return `<div class="card"><h2>${esc(t('ns_title'))} · ${esc(dayLabel(findBlock(pg.id), pg.d))}</h2><div class="grid">
       <label class="f"><span>${esc(t('ns_type'))}</span><select id="ns-type" data-chg="nstype">${allTypes().map(x => `<option value="${esc(x.id)}">${esc(typeName(x.id))}</option>`).join('')}<option value="__new">${esc(t('ns_newtype'))}</option></select></label>
       <label class="f" id="ns-typename-l" hidden><span>${esc(t('ns_typename'))}</span><input id="ns-typename" autocomplete="off"></label>
       <label class="f full"><span>${esc(t('ns_name'))}</span><span class="hint">${esc(t('ns_name_hint'))}</span><input id="ns-name" autocomplete="off"></label>
@@ -430,11 +438,11 @@ function sessionHTML(pg) {
   if (editable) {
     head = `<div class="grid">
       <label class="f"><span>${esc(t('ns_type'))}</span><select data-chg="se" data-f="type">${allTypes().map(x => `<option value="${esc(x.id)}"${x.id === s.type ? ' selected' : ''}>${esc(typeName(x.id))}</option>`).join('')}</select></label>
-      <label class="f"><span>${esc(t('se_day'))}</span><select data-chg="se" data-f="day">${[0, 1, 2, 3, 4, 5, 6].map(d => `<option value="${d}"${d === s.day ? ' selected' : ''}>${esc(t('dl' + d))}</option>`).join('')}</select></label>
+      <label class="f"><span>${esc(t('se_day'))}</span><select data-chg="se" data-f="day">${cycDays(b).map(d => `<option value="${d}"${d === s.day ? ' selected' : ''}>${esc(dayLabel(b, d))}</option>`).join('')}</select></label>
       <label class="f full"><span>${esc(t('ns_name'))}</span><span class="hint">${esc(t('ns_name_hint'))}</span><input data-chg="se" data-f="name" value="${esc(s.name || '')}" autocomplete="off"></label>
       <label class="f full"><span>${esc(t('note'))}</span><textarea data-chg="se" data-f="note">${esc(s.note || '')}</textarea></label></div>`;
   } else {
-    head = `<h2>${esc(sessLabel(s))}</h2>${hintP(typeName(s.type) + ' · ' + t('dl' + s.day))}${s.note ? `<p style="margin:0">${esc(s.note)}</p>` : ''}<div class="banner">${esc(t('se_readonly'))}</div>`;
+    head = `<h2>${esc(sessLabel(s))}</h2>${hintP(typeName(s.type) + ' · ' + dayLabel(b, s.day))}${s.note ? `<p style="margin:0">${esc(s.note)}</p>` : ''}<div class="banner">${esc(t('se_readonly'))}</div>`;
   }
   const doneRow = date && countable(s)
     ? `<div class="row" style="justify-content:space-between"><span>${esc(dayDate(date))}</span><span class="row"><span class="prefill">${esc(t('se_done'))}</span><button type="button" class="chk" data-act="toggledone" ${attrs} aria-pressed="${isDone(date, s.id)}" aria-label="${esc(t('se_done'))}">✓</button></span></div>` : '';
@@ -550,7 +558,7 @@ function copyWeekHTML(pg) {
   const rows = Array.from({ length: b.weeks }, (_, i) => i).filter(i => i !== pg.w).map(i => {
     const note = isAdjusted(b, i) ? t('cw_over') : followsB(b, i) ? t('cw_overB') : '';
     return `<label class="check"><input type="checkbox" data-chg="cwpick" data-w="${i}"${pg.sel.includes(i) ? ' checked' : ''}><span>
-      <b>${esc(t('week_n', { w: i + 1, n: b.weeks }))} · ${esc(dayDate(addDays(b.start, i * 7)))}${isDeload(b, i) ? ' · ' + esc(t('deload')) : ''}</b>
+      <b>${esc(t('week_n', { w: i + 1, n: b.weeks }))} · ${esc(dayDate(addDays(b.start, i * cyc(b))))}${isDeload(b, i) ? ' · ' + esc(t('deload')) : ''}</b>
       ${note ? `<span class="hint">${esc(note)}</span>` : ''}</span></label>`;
   }).join('');
   return `<div class="card"><h2>${esc(t('cw_title', { w: pg.w + 1 }))}</h2>${hintP(t('cw_hint'))}
@@ -586,7 +594,7 @@ function fromEntryHTML(pg) {
     <div class="grid">
       <label class="f full"><span>${esc(t('fe_block'))}</span><select data-chg="fe" data-k="b">${P.blocks.map(o => opt(o.id, o.name, pg.b)).join('')}</select></label>
       <label class="f"><span>${esc(t('fe_week'))}</span><select data-chg="fe" data-k="w">${opt('tpl', t('bv_tplA'), pg.w)}${opt('tplB', t('bv_tplB'), pg.w)}${Array.from({ length: b.weeks }, (_, i) => opt(i, t('fe_only_week', { w: i + 1 }), pg.w)).join('')}</select></label>
-      <label class="f"><span>${esc(t('fe_day'))}</span><select data-chg="fe" data-k="d">${[0, 1, 2, 3, 4, 5, 6].map(d => opt(d, t('dl' + d), pg.d)).join('')}</select></label>
+      <label class="f"><span>${esc(t('fe_day'))}</span><select data-chg="fe" data-k="d">${cycDays(b).map(d => opt(d, dayLabel(b, d), pg.d)).join('')}</select></label>
       <label class="f full"><span>${esc(t('fe_session'))}</span><select data-chg="fe" data-k="s">${opt('__new', t('fe_new_session'), pg.s)}${daySess.map(s => opt(s.id, sessLabel(s), pg.s)).join('')}</select></label>
     </div><button type="button" class="btn" data-act="feadd">${esc(t('fe_add'))}</button></div>`;
 }
@@ -809,6 +817,7 @@ const ACTS = {
 };
 const CHG = {
   bfgoal: el => { $('#bf-goalc-l').hidden = el.value !== 'custom'; },
+  bfflex: el => { $('#bf-cycle-l').hidden = !el.checked; },
   nstype: el => { $('#ns-typename-l').hidden = el.value !== '__new'; },
   se(el) {
     const pg = navTop(), list = editableSessions(findBlock(pg.id), pg.w), s = list && list.find(x => x.id === pg.s);

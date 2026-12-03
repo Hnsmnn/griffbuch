@@ -57,7 +57,10 @@ const wzFName = f => t('wf_' + f);
 const wzDayName = (d, o, long) => (isFlexWz(o) ? t('fx_day', { n: d + 1 }) : t((long ? 'dl' : 'd') + d));
 const wzElName = (e, o) => `${wzFName(e.f)}${e.day != null ? ` (${wzDayName(e.day, o)})` : ''}`;
 const wzBoulders = foci => foci.boulder.length + foci.board.length;
-const cdist = (a, b) => { const d = Math.abs(a - b) % 7; return Math.min(d, 7 - d); };
+const wzC = o => (isFlexWz(o) ? o.cycle || 7 : 7);
+const cdist = (a, b, C = 7) => { const d = Math.abs(a - b) % C; return Math.min(d, C - d); };
+/* Block length: in weeks for fixed weekdays, in cycles (rounded from the weeks of step 1) for fixed gaps. */
+const wzCycles = wz => (isFlexWz(wz.opt) ? Math.max(1, Math.round(wz.weeks * 7 / wzC(wz.opt))) : wz.weeks);
 const wzHigh = foci => WZ_CATS.reduce((n, c) => n + foci[c].filter(f => WZ_F[f].fl === 2).length, 0);
 const wzTotal = foci => WZ_CATS.reduce((n, c) => n + foci[c].length, 0);
 
@@ -88,7 +91,7 @@ function wzBuildEls(wz) {
   WZ_CATS.forEach(cat => wz.foci[cat].forEach((f, i) => {
     const key = cat + i, prev = old.find(e => e.key === key && e.f === f);
     let day = prev ? prev.day : null;
-    if (day == null && !old.length && wz.prevDays && wz.prevDays[key] != null) day = wz.prevDays[key];
+    if (day == null && !old.length && wz.prevDays && wz.prevDays[key] != null && wz.prevDays[key] < wzC(wz.opt)) day = wz.prevDays[key];
     const edited = !!(prev && prev.edited);
     els.push({ id: key, key, cat, f, day, edited, items: edited ? prev.items : null });
   }));
@@ -154,24 +157,24 @@ function wzSession(e, wz, test) {
 
 /* ---------- rest rules ---------- */
 function wzIssues(els, o) {
-  const pl = els.filter(e => e.day != null), out = [];
+  const pl = els.filter(e => e.day != null), out = [], C = wzC(o);
   const L = e => WZ_F[e.f];
   for (let i = 0; i < pl.length; i++) for (let j = i + 1; j < pl.length; j++) {
-    const a = pl[i], b = pl[j], d = cdist(a.day, b.day);
+    const a = pl[i], b = pl[j], d = cdist(a.day, b.day, C);
     if (isBoulder(a) && isBoulder(b) && d < 2) out.push({ k: d === 0 ? 'bbsame' : 'bb', ids: [a.id, b.id] });
     else if (L(a).fl === 2 && L(b).fl === 2 && d < 2) out.push({ k: d === 0 ? 'ffsame' : 'ff', ids: [a.id, b.id] });
     if (L(a).pl === 2 && L(b).pl === 2 && d < 2) out.push({ k: 'pp', ids: [a.id, b.id] });
   }
   pl.filter(e => L(e).fresh).forEach(e => {
-    const prev = (e.day + 6) % 7, x = pl.find(y => y.day === prev && (L(y).fl || 0) >= 1);
+    const prev = (e.day + C - 1) % C, x = pl.find(y => y.day === prev && (L(y).fl || 0) >= 1);
     if (x) out.push({ k: 'fresh', ids: [e.id, x.id] });
   });
   if (pl.length) {
-    const train = [0, 1, 2, 3, 4, 5, 6].map(d => pl.some(e => e.day === d && e.cat !== 'anta'));
+    const train = Array.from({ length: C }, (_, d) => pl.some(e => e.day === d && e.cat !== 'anta'));
     if (train.every(Boolean)) out.push({ k: 'norest', ids: [] });
     else {
       let run = 0, best = 0;
-      for (let i = 0; i < 14; i++) { run = train[i % 7] ? run + 1 : 0; best = Math.max(best, run); }
+      for (let i = 0; i < 2 * C; i++) { run = train[i % C] ? run + 1 : 0; best = Math.max(best, run); }
       if (best > 3) out.push({ k: 'streak', ids: [], n: best });
     }
   }
@@ -185,7 +188,7 @@ function wzIssueText(is, els, o) {
 }
 function wzScore(els, o) {
   let s = wzIssues(els, o).reduce((a, x) => a + WZ_WEIGHT[x.k], 0);
-  for (let d = 0; d < 7; d++) { const c = els.filter(e => e.day === d && e.cat !== 'anta').length; s += c * c * 0.3; }
+  for (let d = 0; d < wzC(o); d++) { const c = els.filter(e => e.day === d && e.cat !== 'anta').length; s += c * c * 0.3; }
   return s;
 }
 /* Many randomised greedy passes (hardest sessions first), keeping the arrangement with the fewest warnings. */
@@ -198,7 +201,7 @@ function wzAuto(wz) {
     const order = els.map(e => ({ e, k: prio(e) + Math.random() * 1.5 })).sort((a, b) => b.k - a.k).map(x => x.e);
     order.forEach(e => {
       let bd = 0, bs = Infinity;
-      for (let d = 0; d < 7; d++) { e.day = d; const s = wzScore(els, o) + Math.random() * 0.5; if (s < bs) { bs = s; bd = d; } }
+      for (let d = 0; d < wzC(o); d++) { e.day = d; const s = wzScore(els, o) + Math.random() * 0.5; if (s < bs) { bs = s; bd = d; } }
       e.day = bd;
     });
     const sc = wzScore(els, o);
@@ -211,7 +214,7 @@ function wzAuto(wz) {
 function wzCreate(pg, el) {
   const wz = pg.wz, err = $('#wz-err');
   if (wz.els.some(e => e.day == null)) { err.textContent = t('wz_unplaced'); return; }
-  const clash = overlapping(wz.start, wz.weeks, null);
+  const clash = overlapping(wz.start, wzCycles(wz), null, wzC(wz.opt));
   if (clash) { err.textContent = t('e_overlap', { name: clash.name }) + ' ' + t('wz_overlap_fix'); return; }
   if (wzIssues(wz.els, wz.opt).length && !armed(el, t('wz_create_sure'))) return;
   const els = wz.els.slice().sort((a, b) => a.day - b.day || wzRank(a) - wzRank(b));
@@ -224,10 +227,11 @@ function wzCreate(pg, el) {
   const hasTests = els.some(e => e.cat === 'hang' || e.cat === 'kraft');
   const overrides = {};
   if (hasTests && wz.opt.tests) overrides[0] = testWeek();
-  if (hasTests && wz.opt.retest && wz.deload && wz.weeks > 1) overrides[wz.weeks - 1] = testWeek();
+  const nw = wzCycles(wz);
+  if (hasTests && wz.opt.retest && wz.deload && nw > 1) overrides[nw - 1] = testWeek();
   const b = {
     id: newId('b'), name: wz.name.trim() || `${t('g_' + wz.blk)} · ${t('kw', { n: isoWeek(wz.start) })}`,
-    goal: wz.blk, goalText: '', start: wz.start, weeks: wz.weeks, deload: wz.deload, color: P.blocks.length % COLORS.length,
+    goal: wz.blk, goalText: '', start: wz.start, weeks: nw, cycle: wzC(wz.opt), deload: wz.deload, color: P.blocks.length % COLORS.length,
     sessions, sessionsB: [], overrides, weekMode: {},
     gen: { foci: clone(wz.foci), opt: clone(wz.opt), days: Object.fromEntries(wz.els.map(e => [e.key, e.day])) }
   };
@@ -364,7 +368,7 @@ function wzStep6(wz) {
       <div class="row"><button type="button" class="btn small" data-act="wzok">${esc(t('wz_ok'))}</button><button type="button" class="btn ghost small" data-act="wzno">${esc(t('wz_cancel'))}</button></div></div>`;
   }
   let days = '';
-  for (let d = 0; d < 7; d++) {
+  for (let d = 0; d < wzC(o); d++) {
     const list = wz.els.filter(e => e.day === d).sort((a, b) => wzRank(a) - wzRank(b));
     const un = !isFlexWz(o) && !o.avail[d];
     days += `<div class="dayrow${un ? ' unavail' : ''}"><div class="dayhead"><span>${esc(wzDayName(d, o, true))}${un ? ` <small>· ${esc(t('wz_unavail'))}</small>` : ''}</span>
@@ -381,13 +385,15 @@ function wzStep6(wz) {
   return `<div class="card"><div class="row" style="justify-content:space-between"><h2>${esc(t('wz_pool'))}</h2>
       <div class="row"><button type="button" class="btn ghost small" data-act="wzreset">${esc(t('wz_reset'))}</button><button type="button" class="btn small" data-act="wzauto">${esc(t('wz_auto_dist'))}</button></div></div>
       ${poolHTML}${pend}</div>
-    ${isFlexWz(o) ? `<div class="banner">${esc(t('wz_flex_hint'))}</div>` : ''}
+    ${isFlexWz(o) ? `<div class="card"><div class="stepper-row"><span><b>${esc(t('wz_cycle', { n: wzC(o) }))}</b><span class="hint">${esc(t('wz_cycle_hint', { n: wzCycles(wz), w: wz.weeks }))}</span></span>
+      <div class="stepper"><button type="button" data-act="wzcyc" data-v="-1" aria-label="${esc(t('wz_cyc_minus'))}">−</button><output>${wzC(o)}</output><button type="button" data-act="wzcyc" data-v="1" aria-label="${esc(t('wz_cyc_plus'))}">+</button></div></div>${hintP(t('wz_flex_hint'))}</div>` : ''}
     <div class="card">${days}</div>
     <div class="card">${issuesHTML}${rules}</div>`;
 }
 
 /* ---------- actions ---------- */
 const wzPg = () => navTop();
+function wzTrimDays(wz) { const C = wzC(wz.opt); (wz.els || []).forEach(e => { if (e.day != null && e.day >= C) e.day = null; }); wz.pending = null; }
 const wzEl = el => { const pg = wzPg(); return pg.wz && pg.wz.els.find(x => x.id === el.dataset.id); };
 function wzRender() { renderPlan(); }
 function wzGo(step) { const pg = wzPg(); pg.step = step; renderPlan(); window.scrollTo(0, 0); }
@@ -406,7 +412,7 @@ Object.assign(ACTS, {
     if (pg.step === 1) {
       if (!wz.start) { err.textContent = t('e_bstart'); return; }
       if (!(wz.weeks >= 1 && wz.weeks <= 52)) { err.textContent = t('e_bweeks'); return; }
-      const clash = overlapping(wz.start, wz.weeks, null);
+      const clash = overlapping(wz.start, wzCycles(wz), null, wzC(wz.opt));
       if (clash) { err.textContent = t('e_overlap', { name: clash.name }); return; }
     }
     if (pg.step === 2 && !wzTotal(wz.foci)) { err.textContent = t('wz_none'); return; }
@@ -416,7 +422,14 @@ Object.assign(ACTS, {
   },
   wzinc(el) { const wz = wzPg().wz, c = el.dataset.c, l = wz.foci[c]; if (l.length < 7) l.push(wzNextFocus(wz.blk, c, l.length)); wzRender(); },
   wzdec(el) { const wz = wzPg().wz; wz.foci[el.dataset.c].pop(); wzRender(); },
-  wzopt(el) { const o = wzPg().wz.opt, k = el.dataset.k; o[k] = k === 'dur' ? Number(el.dataset.v) : el.dataset.v; wzRender(); },
+  wzopt(el) {
+    const wz = wzPg().wz, o = wz.opt, k = el.dataset.k;
+    o[k] = k === 'dur' ? Number(el.dataset.v) : el.dataset.v;
+    if (k === 'sched') wzTrimDays(wz);
+    wzRender();
+  },
+  /* Fixed gaps: the cycle may be 3–14 days long; sessions on a removed day go back to the pool. */
+  wzcyc(el) { const wz = wzPg().wz, o = wz.opt; o.cycle = Math.max(3, Math.min(14, wzC(o) + Number(el.dataset.v))); wzTrimDays(wz); wzRender(); },
   wzavail(el) { const o = wzPg().wz.opt, d = Number(el.dataset.d); o.avail[d] = o.avail[d] ? 0 : 1; wzRender(); },
   /* Removing a session keeps everything else (days, edited exercises); keys are renumbered per category. */
   wzrm(el) {
@@ -502,8 +515,9 @@ Object.assign(I18N.de, {
   wz_sched: 'Wochenplanung', wz_sched_fix: 'Feste Wochentage', wz_sched_flex: 'Feste Abstände',
   wz_sched_fix_hint: 'Jede Einheit hat ihren Wochentag, z. B. Board immer am Montag.',
   wz_sched_flex_hint: 'Nur Reihenfolge und Abstände sind fest. Verschiebst du eine Einheit oder verpasst eine, rücken alle folgenden mit, und du entscheidest, ob du nachholst oder weitermachst.',
-  wz_flex_hint: 'Feste Abstände: Tag 1 bis 7 legen nur Reihenfolge und Abstände fest. Der Zyklus wiederholt sich, nach Tag 7 folgt wieder Tag 1.',
-  wi_manyb: '{n} Boulder-Sessions (inkl. Board): Mit einem ganzen Ruhetag dazwischen passen höchstens 3 in eine Woche.',
+  wz_flex_hint: 'Die Tage legen nur Reihenfolge und Abstände fest. Der Zyklus wiederholt sich: Nach dem letzten Tag folgt wieder Tag 1. Mit + und − verlängerst oder verkürzt du ihn, z. B. 8 Tage für 3 Boulder-Sessions mit je einem Ruhetag.',
+  wz_cycle: 'Zyklus: {n} Tage', wz_cycle_hint: 'Bei {w} Wochen sind das etwa {n} Durchgänge.', wz_cyc_minus: 'Tag entfernen', wz_cyc_plus: 'Tag hinzufügen',
+  wi_manyb: '{n} Boulder-Sessions (inkl. Board): Mit einem ganzen Ruhetag dazwischen passen höchstens 3 in eine Woche. Mit festen Abständen (Schritt 4) kannst du den Zyklus verlängern.',
   wi_bb: '{a} und {b}: zwischen zwei Boulder-Sessions sollte ein ganzer Ruhetag liegen, damit Finger und Haut sich erholen.',
   wi_bbsame: '{a} und {b} am selben Tag: zwei Boulder-Sessions an einem Tag.',
   wz_add_kraft: '+ Kraftübung', wz_add_hang: '+ Hangboard', wz_add_climb: '+ Beschreibung', wz_it_reset: 'Vorschlag wiederherstellen',
@@ -605,8 +619,9 @@ Object.assign(I18N.en, {
   wz_sched: 'Weekly planning', wz_sched_fix: 'Fixed weekdays', wz_sched_flex: 'Fixed gaps',
   wz_sched_fix_hint: 'Each session has its weekday, e.g. board always on Monday.',
   wz_sched_flex_hint: 'Only order and gaps are fixed. If you move or miss a session, all following ones move along and you decide whether to catch up or go on.',
-  wz_flex_hint: 'Fixed gaps: days 1 to 7 only set order and gaps. The cycle repeats, day 1 follows day 7.',
-  wi_manyb: '{n} bouldering sessions (incl. board): with a full rest day between them at most 3 fit into a week.',
+  wz_flex_hint: 'The days only set order and gaps. The cycle repeats: day 1 follows the last day. Use + and − to make it longer or shorter, e.g. 8 days for 3 bouldering sessions with a rest day after each.',
+  wz_cycle: 'Cycle: {n} days', wz_cycle_hint: 'With {w} weeks that is about {n} rounds.', wz_cyc_minus: 'Remove a day', wz_cyc_plus: 'Add a day',
+  wi_manyb: '{n} bouldering sessions (incl. board): with a full rest day between them at most 3 fit into a week. With fixed gaps (step 4) you can make the cycle longer.',
   wi_bb: '{a} and {b}: leave a full rest day between two bouldering sessions so fingers and skin can recover.',
   wi_bbsame: '{a} and {b} on the same day: two bouldering sessions in one day.',
   wz_add_kraft: '+ Strength exercise', wz_add_hang: '+ Hangboard', wz_add_climb: '+ Description', wz_it_reset: 'Restore proposal',

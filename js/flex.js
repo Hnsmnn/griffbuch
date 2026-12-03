@@ -13,9 +13,9 @@ const flexTotal = b => flexLen(b) * b.weeks;
 /* Days from session k to session k + 1 (the week wraps around). */
 function flexGap(b, k) {
   const d = flexDays(b), n = d.length;
-  if (!n) return 7;
+  if (!n) return cyc(b);
   const i = k % n;
-  return i < n - 1 ? d[i + 1] - d[i] : 7 - d[n - 1] + d[0];
+  return i < n - 1 ? d[i + 1] - d[i] : cyc(b) - d[n - 1] + d[0];
 }
 function flexInit(b) { b.flex = { next: 0, due: b.start, moved: false, log: {} }; }
 function flexDue(b) {
@@ -162,6 +162,7 @@ Object.assign(I18N.de, {
   fx_done: 'Plan angepasst', fx_order: 'Bei festen Abständen kannst du nur die nächste Einheit abhaken.',
   fx_st_done: 'erledigt', fx_st_skip: 'übersprungen', fx_st_missed: 'verpasst', fx_st_next: 'als Nächstes',
   fx_gap0: 'nächste am selben Tag', fx_gap1: 'nächste am Folgetag', fx_gapn: 'nächste nach {n} Tagen',
+  fx_cycles: '{n} Durchgänge à {d} Tage', bf_cycle: 'Zyklus (Tage)', bf_cycle_hint: '3–14, Standard 7. Bei anderen Längen zählen „Wochen“ als Durchgänge.',
   bf_flex: 'Feste Abstände statt Wochentage', bf_flex_hint: 'Die Einheiten behalten Reihenfolge und Abstände. Verschiebst du eine, rücken alle folgenden mit.'
 });
 Object.assign(I18N.en, {
@@ -175,5 +176,6 @@ Object.assign(I18N.en, {
   fx_done: 'Plan updated', fx_order: 'With fixed gaps you can only tick off the next session.',
   fx_st_done: 'done', fx_st_skip: 'skipped', fx_st_missed: 'missed', fx_st_next: 'next',
   fx_gap0: 'next on the same day', fx_gap1: 'next on the following day', fx_gapn: 'next after {n} days',
+  fx_cycles: '{n} rounds of {d} days', bf_cycle: 'Cycle (days)', bf_cycle_hint: '3–14, default 7. Other lengths count weeks as rounds.',
   bf_flex: 'Fixed gaps instead of weekdays', bf_flex_hint: 'Sessions keep their order and gaps. Moving one moves all that follow.'
 });
