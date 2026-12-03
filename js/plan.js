@@ -239,7 +239,8 @@ function crumbLabel(pg) {
   if (pg.p === 'templates') return t('tp_title');
   if (pg.p === 'fromentry') return t('fe_title');
   if (pg.p === 'copyweek') return t('cw_crumb');
-  if (pg.p === 'wizard') return t('wz_title');
+  if (pg.p === 'wizard') return t(pg.wz && pg.wz.replace ? 'wz_title_redo' : 'wz_title');
+  if (pg.p === 'szplan') return t('sz_title');
   return t('season');
 }
 
@@ -249,7 +250,7 @@ function renderPlan() {
   const last = state.planNav.length - 1;
   const crumbs = last > 0
     ? `<nav class="crumbtabs" aria-label="${esc(t('levels'))}">${state.planNav.map((p, i) => `${i ? '<span class="sep" aria-hidden="true">›</span>' : ''}<button type="button" data-act="crumb" data-n="${i}"${i === last ? ' aria-current="page"' : ''}>${esc(crumbLabel(p))}</button>`).join('')}</nav>` : '';
-  const pages = { season: seasonHTML, block: blockHTML, blockform: blockFormHTML, newsess: newSessHTML, session: sessionHTML, item: itemHTML, templates: templatesHTML, fromentry: fromEntryHTML, copyweek: copyWeekHTML, wizard: wizardHTML };
+  const pages = { season: seasonHTML, block: blockHTML, blockform: blockFormHTML, newsess: newSessHTML, session: sessionHTML, item: itemHTML, templates: templatesHTML, fromentry: fromEntryHTML, copyweek: copyWeekHTML, wizard: wizardHTML, szplan: szplanHTML };
   $('#v-plan').innerHTML = crumbs + (pages[pg.p] || seasonHTML)(pg);
   const rows = $('#pi-rows'); if (rows) numberRows(rows);
 }
@@ -277,20 +278,20 @@ function seasonHTML() {
     const b = blockAt(m), now = m === thisMon;
     const left = `<span class="kw">${esc(t('kw', { n: isoWeek(m) }))}<small>${esc(dayDate(m))}–${esc(dayDate(addDays(m, 6)))}</small></span>`;
     if (!b) {
-      rows += `<button type="button" class="wk free${now ? ' now' : ''}" data-act="newblock" data-start="${m}">${left}<span class="meta">${esc(t('free_week'))}</span><span></span></button>`;
+      rows += `<button type="button" class="wk free${now ? ' now' : ''}" data-act="newblock" data-start="${m}">${left}<span class="meta">${esc(t('free_week'))}${szGoalPill(m)}</span><span></span></button>`;
       continue;
     }
     const w = weekOf(b, m), st = weekStats(b, w);
     const right = m <= today ? t('done_n', { d: st.d, n: st.n }) : t('sess_n', { n: st.n });
     rows += `<button type="button" class="wk${now ? ' now' : ''}" style="--blk:${COLORS[b.color || 0]}" data-act="openweek" data-b="${b.id}" data-w="${w}">${left}
-      <span><span class="bname">${esc(b.name)}</span>${now ? ` <span class="pill today">${esc(t('today'))}</span>` : ''}${isDeload(b, w) ? ` <span class="pill">${esc(t('deload'))}</span>` : ''}
+      <span><span class="bname">${esc(b.name)}</span>${szGoalPill(m)}${now ? ` <span class="pill today">${esc(t('today'))}</span>` : ''}${isDeload(b, w) ? ` <span class="pill">${esc(t(b.goal === 'perf' ? 'sz_taper_pill' : 'deload'))}</span>` : ''}
       <span class="meta" style="display:block">${esc(t('week_n', { w: w + 1, n: b.weeks }))} · ${esc(goalName(b))}${isAdjusted(b, w) ? ' · ' + esc(t('wm_custom')) : followsB(b, w) ? ' · ' + esc(t('wm_B')) : ''}</span></span>
       <span class="right">${esc(right)}</span></button>`;
   }
   return `<div class="card"><div class="row" style="justify-content:space-between"><h2>${esc(t('season'))}</h2>
       <div class="row"><button type="button" class="btn ghost small" data-act="templates">${esc(t('templates'))}</button><button type="button" class="btn small" data-act="newblock" data-start="${thisMon}">${esc(t('new_block'))}</button></div></div>
       ${P.blocks.length ? '' : hintP(t('plan_intro'))}
-      <button type="button" class="btn" data-act="wizard">${esc(t('wz_btn'))}</button></div>
+      <div class="row"><button type="button" class="btn" data-act="wizard">${esc(t('wz_btn'))}</button><button type="button" class="btn ghost" data-act="szplan">${esc(t('sz_btn'))}</button></div></div>
     <div class="weeklist">${rows}</div>`;
 }
 
@@ -357,10 +358,10 @@ function blockHTML(pg) {
   const today = todayStr(), flex = isFlex(b);
   const curW = flex ? (flexLen(b) ? Math.floor(b.flex.next / flexLen(b)) : -1) : blockAt(today) === b ? weekOf(b, today) : -1;
   const head = `<div class="card" style="border-left:6px solid ${COLORS[b.color || 0]}"><h2>${esc(b.name)}</h2>
-    <p class="prefill">${esc(goalName(b))} · ${esc(dayDate(b.start))}–${esc(dayDate(addDays(blockEnd(b), -1)))} · ${esc(isFlex(b) && cyc(b) !== 7 ? t("fx_cycles", { n: b.weeks, d: cyc(b) }) : b.weeks + " " + t("b_weeks"))}${b.deload ? ' · ' + esc(t('deload')) : ''}</p>
+    <p class="prefill">${esc(goalName(b))} · ${esc(dayDate(b.start))}–${esc(dayDate(addDays(blockEnd(b), -1)))} · ${esc(isFlex(b) && cyc(b) !== 7 ? t("fx_cycles", { n: b.weeks, d: cyc(b) }) : b.weeks + " " + t("b_weeks"))}${b.deload ? ' · ' + esc(t('deload')) : ''}</p>${szOf(b) ? `<p class="prefill">${esc(t('sz_season', { name: szOf(b).name }))}${szOf(b).kind !== 'winter' ? ' · ' + esc(t('sz_goal_pill', { name: dayDate(szOf(b).target) })) : ''}</p>` : ''}
     <div class="row"><button type="button" class="btn ghost small" data-act="editblock">${esc(t('bv_edit'))}</button>
       <button type="button" class="btn ghost small" data-act="dupblock">${esc(t('bv_dup'))}</button>
-      ${b.gen ? `<button type="button" class="btn ghost small" data-act="wznextblock">${esc(t('wz_nextblock'))}</button>` : ''}
+      ${b.gen ? `<button type="button" class="btn ghost small" data-act="wznextblock">${esc(t('wz_nextblock'))}</button><button type="button" class="btn ghost small" data-act="wzredo">${esc(t('wz_redo'))}</button>` : ''}
       <button type="button" class="btn danger small" data-act="delblock">${esc(t('bv_del'))}</button></div></div>`;
   const mark = i => (isAdjusted(b, i) ? ' ✎' : followsB(b, i) ? ' · B' : '');
   const chips = `<div class="chips">`
@@ -689,7 +690,7 @@ function renderToday() {
   if (!list.length) { box.hidden = true; box.innerHTML = ''; return; }
   box.hidden = false;
   box.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2>${esc(t('today_title'))}</h2>
-      <span class="prefill">${esc(b.name)} · ${esc(t('week_n', { w: w + 1, n: b.weeks }))}${isDeload(b, w) ? ` <span class="pill">${esc(t('deload'))}</span>` : ''}</span></div>
+      <span class="prefill">${esc(b.name)} · ${esc(t('week_n', { w: w + 1, n: b.weeks }))}${isDeload(b, w) ? ` <span class="pill">${esc(t(b.goal === 'perf' ? 'sz_taper_pill' : 'deload'))}</span>` : ''}</span></div>
     ${list.map(s => todaySessHTML(b, w, s)).join('')}</div>`;
 }
 

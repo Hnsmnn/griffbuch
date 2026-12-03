@@ -162,7 +162,7 @@ function migrate(e) {
 
 /* ---------- plan storage ---------- */
 const PLAN_KEY = NS + '.plan';
-const emptyPlan = () => ({ blocks: [], templates: [], types: [], done: [] });
+const emptyPlan = () => ({ blocks: [], templates: [], types: [], done: [], seasons: [] });
 function loadPlan() {
   let p = null; try { p = JSON.parse(localStorage.getItem(PLAN_KEY) || 'null'); } catch (e) { }
   return p ? { ...emptyPlan(), ...p } : emptyPlan();

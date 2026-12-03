@@ -290,3 +290,10 @@ details.wz-rules summary { cursor: pointer; font-weight: 600; }
 details.wz-rules[open] summary { margin-bottom: 8px; }
 .wz-x { border: 0; background: transparent; color: var(--muted); font-size: 1.4rem; width: 2.4rem; height: 2.4rem; border-radius: 8px; cursor: pointer; }
 .wz-it { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+/* season planner */
+.sz-ph { border-left: 5px solid var(--blk); padding: 6px 0 6px 10px; margin-bottom: 12px; display: grid; gap: 6px; }
+.sz-ph select { flex: 1; }
+.sz-bar { display: flex; height: 26px; border-radius: 8px; overflow: hidden; margin: 10px 0; gap: 2px; }
+.sz-bar i { display: flex; align-items: center; justify-content: center; color: #fff; font: 600 0.75rem var(--font-body); font-style: normal; min-width: 0; }
+.sz-bar i.free { background: repeating-linear-gradient(45deg, var(--sunk), var(--sunk) 4px, var(--bg) 4px, var(--bg) 8px); }
+.pill.goal { background: var(--accent-soft); color: var(--accent); }

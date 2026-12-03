@@ -7,9 +7,9 @@
    finger load before them; more than three training days in a row and weeks without a rest day are flagged.
    The result is an ordinary block: template week A, plus adjusted weeks for the tests. */
 
-const WZ_BLOCKS = ['base', 'endu', 'max', 'pe', 'power'];
-const WZ_WEEKS = { base: 6, endu: 6, max: 5, pe: 4, power: 4 };
-const WZ_NEXT = { base: 'max', endu: 'max', max: 'power', power: 'pe', pe: 'base' };
+const WZ_BLOCKS = ['base', 'endu', 'max', 'pe', 'power', 'perf', 'recov'];
+const WZ_WEEKS = { base: 6, endu: 6, max: 5, pe: 4, power: 4, perf: 3, recov: 1 };
+const WZ_NEXT = { base: 'max', endu: 'max', max: 'power', power: 'pe', pe: 'perf', perf: 'recov', recov: 'base' };
 const WZ_CATS = ['boulder', 'board', 'hang', 'rope', 'kraft', 'anta'];
 const WZ_OPTS = {
   boulder: ['blimit', 'proj', 'bpower', 'bvol', 'b4x4', 'btech'],
@@ -35,14 +35,30 @@ const WZ_DEF = {
   endu: { boulder: ['b4x4'], board: [], hang: ['hrep'], rope: ['rvol', 'rpe'], kraft: ['kfull'], anta: ['anta'] },
   max: { boulder: ['blimit', 'bvol'], board: ['board'], hang: ['hmax'], rope: [], kraft: ['kpull'], anta: ['anta'] },
   pe: { boulder: ['b4x4', 'proj'], board: [], hang: ['hrep'], rope: ['rpe'], kraft: ['kfull'], anta: ['anta'] },
-  power: { boulder: ['bpower', 'bvol'], board: ['board'], hang: ['hmax'], rope: [], kraft: ['kpower'], anta: ['anta'] }
+  power: { boulder: ['bpower', 'bvol'], board: ['board'], hang: ['hmax'], rope: [], kraft: ['kpower'], anta: ['anta'] },
+  perf: { boulder: ['proj', 'blimit'], board: [], hang: ['hmax'], rope: [], kraft: ['kpull'], anta: ['anta'] },
+  recov: { boulder: ['btech'], board: [], hang: [], rope: ['rvol'], kraft: ['kfull'], anta: ['anta'] }
 };
+/* Variants for rope climbers (used by the season planner): more routes, bouldering where it builds strength. */
+const WZ_DEF_ROPE = {
+  base: { boulder: ['bvol'], board: [], hang: ['hlong'], rope: ['rvol', 'rvol'], kraft: ['kfull'], anta: ['anta'] },
+  endu: { boulder: ['b4x4'], board: [], hang: ['hrep'], rope: ['rvol', 'rpe'], kraft: ['kfull'], anta: ['anta'] },
+  max: { boulder: ['blimit', 'bvol'], board: [], hang: ['hmax'], rope: ['rvol'], kraft: ['kpull'], anta: ['anta'] },
+  pe: { boulder: ['b4x4'], board: [], hang: ['hrep'], rope: ['rpe', 'rpe'], kraft: ['kfull'], anta: ['anta'] },
+  power: { boulder: ['bpower', 'blimit'], board: [], hang: ['hmax'], rope: ['rvol'], kraft: ['kpower'], anta: ['anta'] },
+  perf: { boulder: ['blimit'], board: [], hang: ['hmax'], rope: ['rproj', 'rpe'], kraft: ['kpull'], anta: ['anta'] },
+  recov: { boulder: ['btech'], board: [], hang: [], rope: ['rvol'], kraft: ['kfull'], anta: ['anta'] }
+};
+/* Performance phase before a competition: hard, short, powerful bouldering. */
+const WZ_DEF_COMP = { boulder: ['blimit', 'bpower'], board: ['board'], hang: ['hmax'], rope: [], kraft: ['kpower'], anta: ['anta'] };
 const WZ_REC = {
   base: ['bvol', 'btech', 'b4x4', 'hlong', 'hrep', 'rvol', 'kfull', 'anta'],
   endu: ['b4x4', 'bvol', 'hrep', 'hlong', 'rvol', 'rpe', 'kfull', 'anta'],
   max: ['blimit', 'proj', 'board', 'hmax', 'hmin', 'rproj', 'kpull', 'anta'],
   pe: ['b4x4', 'proj', 'board', 'hrep', 'rpe', 'kfull', 'anta'],
-  power: ['bpower', 'blimit', 'board', 'hmax', 'rproj', 'kpower', 'anta']
+  power: ['bpower', 'blimit', 'board', 'hmax', 'rproj', 'kpower', 'anta'],
+  perf: ['proj', 'blimit', 'bpower', 'board', 'hmax', 'rproj', 'rpe', 'kpull', 'anta'],
+  recov: ['btech', 'bvol', 'rvol', 'hlong', 'kfull', 'anta']
 };
 const WZ_SETS = { beg: -1, mid: 0, adv: 1 };
 /* Bouldering sessions apart weigh most, so a crowded week keeps them apart and warns about the hangboard instead. */
@@ -77,11 +93,21 @@ function wzFreeStart(start, weeks) {
 function wzNew(opts = {}) {
   const blk = WZ_BLOCKS.includes(opts.blk) ? opts.blk : 'max';
   const today = todayStr(), mon = dayIdx(today) === 0 ? today : addDays(mondayOf(today), 7);
-  const weeks = WZ_WEEKS[blk];
+  const weeks = opts.weeks || WZ_WEEKS[blk];
   const g = opts.from;
-  const opt = g ? clone(g.opt) : { exp: 'mid', dur: 90, grip: 'half', edge: 20, pull: BASE_EX[S.lang][0], tests: true, retest: true, auto: true, sched: 'fix', avail: [1, 1, 1, 1, 1, 1, 1] };
-  const foci = g ? wzFociFor(blk, Object.fromEntries(WZ_CATS.map(c => [c, (g.foci[c] || []).length]))) : clone(WZ_DEF[blk]);
-  return { blk, start: wzFreeStart(opts.start || mon, weeks), weeks, deload: true, name: '', foci, opt, els: [], sel: null, pending: null, prevDays: g ? g.days : null, confirm: false };
+  const opt = { ...wzDefaultOpt(), ...(g ? clone(g.opt) : {}) };
+  /* Re-planning an existing block keeps its exact sessions; "next block" keeps only how many of each kind. */
+  const foci = g && opts.replace ? clone(g.foci) : g ? wzFociFor(blk, Object.fromEntries(WZ_CATS.map(c => [c, (g.foci[c] || []).length]))) : clone(WZ_DEF[blk]);
+  WZ_CATS.forEach(c => { foci[c] = foci[c] || []; });
+  const start = opts.replace ? opts.start : wzFreeStart(opts.start || mon, weeks);
+  return { blk, start, weeks, deload: blk !== 'recov', name: opts.name || '', foci, opt, els: [], sel: null, pending: null, prevDays: g ? g.days : null, replace: opts.replace || null };
+}
+/* Defaults for details; grip, edge and pull exercise are taken from the latest assistant block if there is one. */
+function wzDefaultOpt() {
+  const last = P.blocks.filter(b => b.gen).sort((a, b) => (a.start < b.start ? 1 : -1))[0];
+  const o = { exp: 'mid', dur: 90, grip: 'half', edge: 20, pull: BASE_EX[S.lang][0], tests: true, retest: true, auto: true, sched: 'fix', cycle: 7, avail: [1, 1, 1, 1, 1, 1, 1] };
+  if (last) ['exp', 'dur', 'grip', 'edge', 'pull', 'avail'].forEach(k => { if (last.gen.opt[k] != null) o[k] = clone(last.gen.opt[k]); });
+  return o;
 }
 
 /* ---------- proposal: elements and their exercises ---------- */
@@ -214,32 +240,44 @@ function wzAuto(wz) {
 function wzCreate(pg, el) {
   const wz = pg.wz, err = $('#wz-err');
   if (wz.els.some(e => e.day == null)) { err.textContent = t('wz_unplaced'); return; }
-  const clash = overlapping(wz.start, wzCycles(wz), null, wzC(wz.opt));
+  const clash = overlapping(wz.start, wzCycles(wz), wz.replace, wzC(wz.opt));
   if (clash) { err.textContent = t('e_overlap', { name: clash.name }) + ' ' + t('wz_overlap_fix'); return; }
   if (wzIssues(wz.els, wz.opt).length && !armed(el, t('wz_create_sure'))) return;
-  const els = wz.els.slice().sort((a, b) => a.day - b.day || wzRank(a) - wzRank(b));
+  const b = wzMakeBlock(wz);
+  savePlan();
+  const first = b.overrides[0] || isFlex(b);
+  state.planNav = [{ p: 'season' }, { p: 'block', id: b.id, w: first ? 0 : 'tpl' }];
+  renderPlan(); window.scrollTo(0, 0);
+  toast(t(wz.replace ? 'wz_redone' : 'wz_done'));
+}
+/* Builds the block from placed sessions and adds it to the plan (or replaces wz.replace); no checks, no saving.
+   x.tests / x.retest override the options (the season planner tests only in its first block), x.color and x.season are copied. */
+function wzMakeBlock(wz, x = {}) {
+  const els = wz.els.filter(e => e.day != null).sort((a, b) => a.day - b.day || wzRank(a) - wzRank(b));
   const sessions = els.map(e => wzSession(e, wz, false));
   const testWeek = () => {
     const list = clone(sessions);
     ['hang', 'kraft'].forEach(cat => { const i = els.findIndex(e => e.cat === cat); if (i >= 0) list[i] = wzSession(els[i], wz, true); });
     return list;
   };
+  const tests = x.tests ?? wz.opt.tests, retest = x.retest ?? wz.opt.retest;
   const hasTests = els.some(e => e.cat === 'hang' || e.cat === 'kraft');
   const overrides = {};
-  if (hasTests && wz.opt.tests) overrides[0] = testWeek();
   const nw = wzCycles(wz);
-  if (hasTests && wz.opt.retest && wz.deload && nw > 1) overrides[nw - 1] = testWeek();
+  if (hasTests && tests) overrides[0] = testWeek();
+  if (hasTests && retest && wz.deload && nw > 1) overrides[nw - 1] = testWeek();
+  const old = wz.replace ? findBlock(wz.replace) : null;
   const b = {
-    id: newId('b'), name: wz.name.trim() || `${t('g_' + wz.blk)} · ${t('kw', { n: isoWeek(wz.start) })}`,
-    goal: wz.blk, goalText: '', start: wz.start, weeks: nw, cycle: wzC(wz.opt), deload: wz.deload, color: P.blocks.length % COLORS.length,
+    id: old ? old.id : newId('b'), name: wz.name.trim() || `${t('g_' + wz.blk)} · ${t('kw', { n: isoWeek(wz.start) })}`,
+    goal: wz.blk, goalText: '', start: wz.start, weeks: nw, cycle: wzC(wz.opt), deload: wz.deload,
+    color: x.color ?? (old ? old.color : P.blocks.length % COLORS.length),
     sessions, sessionsB: [], overrides, weekMode: {},
-    gen: { foci: clone(wz.foci), opt: clone(wz.opt), days: Object.fromEntries(wz.els.map(e => [e.key, e.day])) }
+    gen: { foci: clone(wz.foci), opt: { ...clone(wz.opt), tests, retest }, days: Object.fromEntries(wz.els.map(e => [e.key, e.day])) }
   };
+  if (x.season || (old && old.season)) b.season = x.season || old.season;
   if (isFlexWz(wz.opt)) flexInit(b);
-  P.blocks.push(b); savePlan();
-  state.planNav = [{ p: 'season' }, { p: 'block', id: b.id, w: (hasTests && wz.opt.tests) || isFlex(b) ? 0 : 'tpl' }];
-  renderPlan(); window.scrollTo(0, 0);
-  toast(t('wz_done'));
+  if (old) P.blocks[P.blocks.indexOf(old)] = b; else P.blocks.push(b);
+  return b;
 }
 
 /* ---------- pages ---------- */
@@ -247,7 +285,7 @@ const WZ_STEPS = ['wz_s1', 'wz_s2', 'wz_s3', 'wz_s4', 'wz_s5', 'wz_s6'];
 function wizardHTML(pg) {
   const wz = pg.wz, st = pg.step;
   const prog = `<div class="wz-prog" aria-hidden="true">${WZ_STEPS.map((_, i) => `<i class="${i < st ? 'on' : ''}"></i>`).join('')}</div>`;
-  const head = `<div class="card"><h2>${esc(t('wz_title'))}</h2>${prog}<p class="lbl" style="margin:0">${esc(t('wz_step', { n: st, name: t(WZ_STEPS[st - 1]) }))}</p>${st === 1 ? hintP(t('wz_intro')) : ''}</div>`;
+  const head = `<div class="card"><h2>${esc(t(wz.replace ? 'wz_title_redo' : 'wz_title'))}</h2>${prog}<p class="lbl" style="margin:0">${esc(t('wz_step', { n: st, name: t(WZ_STEPS[st - 1]) }))}</p>${st === 1 ? hintP(t('wz_intro')) : ''}</div>`;
   const body = [wzStep1, wzStep2, wzStep3, wzStep4, wzStep5, wzStep6][st - 1](wz);
   const nav = `<div class="card"><p class="err" id="wz-err"></p><div class="row" style="justify-content:space-between">
       ${st > 1 ? `<button type="button" class="btn ghost" data-act="wzprev">${esc(t('wz_prev'))}</button>` : '<span></span>'}
@@ -397,7 +435,7 @@ function wzTrimDays(wz) { const C = wzC(wz.opt); (wz.els || []).forEach(e => { i
 const wzEl = el => { const pg = wzPg(); return pg.wz && pg.wz.els.find(x => x.id === el.dataset.id); };
 function wzRender() { renderPlan(); }
 function wzGo(step) { const pg = wzPg(); pg.step = step; renderPlan(); window.scrollTo(0, 0); }
-function wzBack() { const pg = wzPg(); if (pg.p !== 'wizard' || pg.step <= 1) return false; wzGo(pg.step - 1); return true; }
+function wzBack() { const pg = wzPg(); if ((pg.p !== 'wizard' && pg.p !== 'szplan') || pg.step <= 1) return false; wzGo(pg.step - 1); return true; }
 function openWizard(opts) { go({ p: 'wizard', step: 1, wz: wzNew(opts) }); }
 
 Object.assign(ACTS, {
@@ -406,13 +444,21 @@ Object.assign(ACTS, {
     const b = findBlock(navTop().id); if (!b) return;
     openWizard({ blk: WZ_NEXT[b.goal] || 'base', start: blockEnd(b), from: b.gen });
   },
+  /* Re-plan a block made by the assistant: everything prefilled, creating replaces the block. */
+  wzredo() {
+    const b = findBlock(navTop().id); if (!b || !b.gen) return;
+    const weeks = isFlex(b) ? Math.max(1, Math.round(b.weeks * cyc(b) / 7)) : b.weeks;
+    const wz = wzNew({ blk: WZ_BLOCKS.includes(b.goal) ? b.goal : 'base', start: b.start, weeks, from: b.gen, replace: b.id, name: b.name });
+    wz.deload = b.deload;
+    go({ p: 'wizard', step: 1, wz });
+  },
   wzprev: () => wzBack(),
   wznext() {
     const pg = wzPg(), wz = pg.wz, err = $('#wz-err');
     if (pg.step === 1) {
       if (!wz.start) { err.textContent = t('e_bstart'); return; }
       if (!(wz.weeks >= 1 && wz.weeks <= 52)) { err.textContent = t('e_bweeks'); return; }
-      const clash = overlapping(wz.start, wzCycles(wz), null, wzC(wz.opt));
+      const clash = overlapping(wz.start, wzCycles(wz), wz.replace, wzC(wz.opt));
       if (clash) { err.textContent = t('e_overlap', { name: clash.name }); return; }
     }
     if (pg.step === 2 && !wzTotal(wz.foci)) { err.textContent = t('wz_none'); return; }
@@ -531,6 +577,9 @@ Object.assign(I18N.de, {
   wbd_max: 'Maximale Finger- und Zugkraft durch kurze, sehr harte Belastungen mit langen Pausen.',
   wbd_pe: 'Harte Züge über längere Sequenzen, 4×4 und Intervalle. Typisch vor einer Leistungsphase.',
   wbd_power: 'Dynamische Züge mit maximalem Krafteinsatz, wenig Volumen, volle Pausen.',
+  wbd_perf: 'Projekte und Bestleistung: wenig Volumen, volle Erholung, Kraft nur noch erhalten. Die Entlastungswoche am Ende ist das Tapering.',
+  wbd_recov: 'Lockeres Klettern, Technik und Ausgleich ohne harte Fingerbelastung. Nach einer Leistungsphase oder zwischen zwei Zyklen.',
+  wz_redo: 'Mit Assistent neu planen', wz_redone: 'Block neu geplant.', wz_title_redo: 'Block neu planen',
   wz_per_week: 'Einheiten pro Woche', wz_per_week_hint: 'Vorbelegt mit einer typischen Woche für {blk}. Im nächsten Schritt legst du fest, was jede Einheit genau ist.',
   wcat_boulder: 'Bouldern', wcat_board: 'Board', wcat_hang: 'Hangboard', wcat_rope: 'Seilklettern', wcat_kraft: 'Krafttraining', wcat_anta: 'Antagonisten / Mobility',
   wcath_boulder: 'In der Halle oder am Fels', wcath_board: 'Moonboard, Kilter, Tension …', wcath_hang: 'Fingerkraft gezielt', wcath_rope: 'Routen in Halle oder Fels',
@@ -635,6 +684,9 @@ Object.assign(I18N.en, {
   wbd_max: 'Maximum finger and pulling strength through short, very hard efforts with long rests.',
   wbd_pe: 'Hard moves over longer sequences, 4×4 and intervals. Typical before a performance phase.',
   wbd_power: 'Dynamic moves with maximum effort, little volume, full rests.',
+  wbd_perf: 'Projects and peak performance: little volume, full recovery, strength only maintained. The deload week at the end is the taper.',
+  wbd_recov: 'Easy climbing, technique and balance without hard finger load. After a performance phase or between two cycles.',
+  wz_redo: 'Re-plan with assistant', wz_redone: 'Block re-planned.', wz_title_redo: 'Re-plan block',
   wz_per_week: 'Sessions per week', wz_per_week_hint: 'Prefilled with a typical week for {blk}. In the next step you decide what each session is.',
   wcat_boulder: 'Bouldering', wcat_board: 'Board', wcat_hang: 'Hangboard', wcat_rope: 'Rope climbing', wcat_kraft: 'Strength training', wcat_anta: 'Antagonists / mobility',
   wcath_boulder: 'Indoors or on rock', wcath_board: 'Moonboard, Kilter, Tension …', wcath_hang: 'Targeted finger strength', wcath_rope: 'Routes indoors or on rock',
