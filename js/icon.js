@@ -60,31 +60,26 @@ function iconNearest(c) {
     return d < best.d ? { s, d } : best;
   }, { s: ICON_SWATCHES[0], d: Infinity }).s;
 }
-/* Home screen icon (Android/Chrome): the manifest must keep its address, otherwise Chrome stops updating the installed
-   app. So the page only stores the choice (shape and closest preset colour) in Cache Storage, and the service worker
-   (sw.js) serves manifest.webmanifest with the icon files from icons/ that match it. A new icon URL makes Chrome offer
-   the new icon at the next launch. */
-const ICON_PREF = 'edgework-icon@' + new URL('./', location.href).href;
-const iconChoice = () => (iconIsDefault() ? null : { shape: ICON.shape, hex: iconNearest(ICON.color).slice(1).toLowerCase() });
-async function storeIconChoice() {
-  if (!('caches' in window)) return;
-  try {
-    const c = await caches.open(ICON_PREF), ch = iconChoice();
-    if (ch) await c.put('choice', new Response(JSON.stringify(ch), { headers: { 'Content-Type': 'application/json' } }));
-    else await c.delete('choice');
-  } catch (e) { }
-}
+const iconManifest = () => (iconIsDefault() ? null : `icons/${ICON.shape}-${iconNearest(ICON.color).slice(1).toLowerCase()}${IS_TEST ? '-dev' : ''}.webmanifest`);
 async function applyIcon() {
   $('meta[name="theme-color"]').setAttribute('content', ICON.color);
   $('link[rel="icon"]').setAttribute('href', iconURL(ICON.shape, ICON.color));
   const head = $('#appicon'); if (head) head.innerHTML = iconSVG(ICON.shape, ICON.color);
-  storeIconChoice();
-  if (iconIsDefault()) { $('link[rel="apple-touch-icon"]').setAttribute('href', IS_TEST ? 'apple-touch-icon-dev.png' : 'apple-touch-icon.png'); return; }
+  if (iconIsDefault()) {
+    /* The shipped files. */
+    $('link[rel="manifest"]').setAttribute('href', IS_TEST ? 'manifest-test.webmanifest' : 'manifest.webmanifest');
+    $('link[rel="apple-touch-icon"]').setAttribute('href', IS_TEST ? 'apple-touch-icon-dev.png' : 'apple-touch-icon.png');
+    return;
+  }
+  /* Home screen: a fixed manifest per shape and preset colour in icons/, read when the app is installed. Chrome does not
+     switch the icon of an installed app reliably, so changing it means reinstalling (same id, same data). */
+  const man = iconManifest();
+  $('link[rel="manifest"]').setAttribute('href', man);
   /* iPhone reads the touch icon only when the app is added; a generated one keeps the exact colour. */
   const p180 = await iconPNG(180);
   if (p180) $('link[rel="apple-touch-icon"]').setAttribute('href', p180);
 }
-function saveIcon() { delete ICON.man; try { localStorage.setItem(ICON_KEY, JSON.stringify(ICON)); } catch (e) { } applyIcon(); renderIconSettings(); }
+function saveIcon() { ICON.man = iconManifest(); try { localStorage.setItem(ICON_KEY, JSON.stringify(ICON)); } catch (e) { } applyIcon(); renderIconSettings(); }
 
 /* ---------- settings card ---------- */
 function renderIconSettings() {
@@ -116,10 +111,10 @@ document.addEventListener('change', ev => { if (ev.target.id === 's-icolor') { I
 Object.assign(I18N.de, {
   s_icon: 'App-Icon', s_icon_board: 'Hangboard', s_icon_hold: 'Klettergriff', s_icon_peak: 'Gipfel',
   s_icon_color: 'Farbe', s_icon_own: 'Eigene Farbe', s_icon_reset: 'Standard wiederherstellen',
-  s_icon_hint: 'Gilt sofort in der App. Auf Android übernimmt Chrome das Icon auf dem Startbildschirm von selbst: Öffne die App einmal, danach wird sie im Hintergrund aktualisiert, sobald sie geschlossen ist und das Handy im WLAN lädt. Eventuell fragt Chrome im ⋮-Menü nach. Eigene Farben erscheinen dort in der nächstliegenden Vorschlagsfarbe. Auf dem iPhone ändert sich das Icon nur, wenn du die App neu hinzufügst (vorher Sicherung speichern).'
+  s_icon_hint: 'Gilt sofort in der App. Für den Startbildschirm: Icon hier wählen, dann die App deinstallieren und über Chrome neu installieren. Eigene Farben erscheinen dort in der nächstliegenden Vorschlagsfarbe. Auf Android bleiben deine Daten dabei in Chrome erhalten; auf dem iPhone vorher eine Sicherung speichern, weil iOS beim Entfernen der App ihre Daten löschen kann.'
 });
 Object.assign(I18N.en, {
   s_icon: 'App icon', s_icon_board: 'Hangboard', s_icon_hold: 'Climbing hold', s_icon_peak: 'Summit',
   s_icon_color: 'Colour', s_icon_own: 'Custom colour', s_icon_reset: 'Restore default',
-  s_icon_hint: 'Applies right away in the app. On Android Chrome updates the home screen icon by itself: open the app once, then it is updated in the background once it is closed and the phone is charging on Wi-Fi. Chrome may ask in the ⋮ menu. Custom colours show there in the closest preset colour. On iPhone the icon only changes when you add the app again (save a backup first).'
+  s_icon_hint: 'Applies right away in the app. For the home screen: pick the icon here, then uninstall the app and install it again from Chrome. Custom colours show there in the closest preset colour. On Android your data stays in Chrome; on iPhone save a backup first, as iOS can delete the app data when it is removed.'
 });
