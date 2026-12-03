@@ -1,0 +1,618 @@
+'use strict';
+/* Plan assistant ("Plan mit Griffbuch").
+   Six steps build one block: 1 block type and dates, 2 sessions per week, 3 what each session is,
+   4 details (experience, time, grip, tests, days), 5 the proposal, 6 placing the sessions on weekdays.
+   Rest rules (the week repeats, so Sunday and Monday are neighbours): two finger-intensive sessions
+   need 48 h between them, two heavy pulling sessions too; projecting and tests want a day without
+   finger load before them; more than three training days in a row and weeks without a rest day are flagged.
+   The result is an ordinary block: template week A, plus adjusted weeks for the tests. */
+
+const WZ_BLOCKS = ['base', 'endu', 'max', 'pe', 'power'];
+const WZ_WEEKS = { base: 6, endu: 6, max: 5, pe: 4, power: 4 };
+const WZ_NEXT = { base: 'max', endu: 'max', max: 'power', power: 'pe', pe: 'base' };
+const WZ_CATS = ['boulder', 'board', 'hang', 'rope', 'kraft', 'anta'];
+const WZ_OPTS = {
+  boulder: ['blimit', 'proj', 'bpower', 'bvol', 'b4x4', 'btech'],
+  board: ['board'],
+  hang: ['hmax', 'hmin', 'hrep', 'hlong'],
+  rope: ['rvol', 'rpe', 'rproj'],
+  kraft: ['kpull', 'kfull', 'kpower'],
+  anta: ['anta']
+};
+/* Per focus: session type, finger load fl (2 high, 1 medium), pulling load pl (2 heavy), fresh = wants a rested day before. */
+const WZ_F = {
+  blimit: { type: 'blimit', fl: 2, fresh: true }, proj: { type: 'proj', fl: 2, fresh: true }, bpower: { type: 'bpower', fl: 2 },
+  bvol: { type: 'bvol', fl: 1 }, b4x4: { type: 'b4x4', fl: 1 }, btech: { type: 'btech', fl: 0 },
+  board: { type: 'board', fl: 2 },
+  hmax: { type: 'hang', fl: 2 }, hmin: { type: 'hang', fl: 2 }, hrep: { type: 'hang', fl: 2 }, hlong: { type: 'hang', fl: 1 },
+  rvol: { type: 'rvol', fl: 0 }, rpe: { type: 'rpe', fl: 1 }, rproj: { type: 'rproj', fl: 2, fresh: true },
+  kpull: { type: 'kraft', pl: 2 }, kfull: { type: 'kraft', pl: 1 }, kpower: { type: 'kraft', pl: 2 },
+  anta: { type: 'anta' }
+};
+/* Default week per block type; adding a session in a category takes the next default, else the first recommended. */
+const WZ_DEF = {
+  base: { boulder: ['bvol', 'btech'], board: [], hang: ['hlong'], rope: ['rvol'], kraft: ['kfull', 'kfull'], anta: ['anta'] },
+  endu: { boulder: ['b4x4'], board: [], hang: ['hrep'], rope: ['rvol', 'rpe'], kraft: ['kfull'], anta: ['anta'] },
+  max: { boulder: ['blimit', 'bvol'], board: ['board'], hang: ['hmax'], rope: [], kraft: ['kpull'], anta: ['anta'] },
+  pe: { boulder: ['b4x4', 'proj'], board: [], hang: ['hrep'], rope: ['rpe'], kraft: ['kfull'], anta: ['anta'] },
+  power: { boulder: ['bpower', 'bvol'], board: ['board'], hang: ['hmax'], rope: [], kraft: ['kpower'], anta: ['anta'] }
+};
+const WZ_REC = {
+  base: ['bvol', 'btech', 'b4x4', 'hlong', 'hrep', 'rvol', 'kfull', 'anta'],
+  endu: ['b4x4', 'bvol', 'hrep', 'hlong', 'rvol', 'rpe', 'kfull', 'anta'],
+  max: ['blimit', 'proj', 'board', 'hmax', 'hmin', 'rproj', 'kpull', 'anta'],
+  pe: ['b4x4', 'proj', 'board', 'hrep', 'rpe', 'kfull', 'anta'],
+  power: ['bpower', 'blimit', 'board', 'hmax', 'rproj', 'kpower', 'anta']
+};
+const WZ_SETS = { beg: -1, mid: 0, adv: 1 };
+const WZ_WEIGHT = { ff: 10, ffsame: 9, pp: 6, fresh: 5, streak: 3, norest: 4, avail: 20 };
+
+const wzRec = (blk, f) => WZ_REC[blk].includes(f);
+const wzFirstRec = (blk, cat) => WZ_OPTS[cat].find(f => wzRec(blk, f)) || WZ_OPTS[cat][0];
+const wzNextFocus = (blk, cat, i) => WZ_DEF[blk][cat][i] || wzFirstRec(blk, cat);
+const wzFName = f => t('wf_' + f);
+const wzElName = e => `${wzFName(e.f)}${e.day != null ? ` (${t('d' + e.day)})` : ''}`;
+const cdist = (a, b) => { const d = Math.abs(a - b) % 7; return Math.min(d, 7 - d); };
+const wzHigh = foci => WZ_CATS.reduce((n, c) => n + foci[c].filter(f => WZ_F[f].fl === 2).length, 0);
+const wzTotal = foci => WZ_CATS.reduce((n, c) => n + foci[c].length, 0);
+
+function wzFociFor(blk, counts) {
+  const foci = {};
+  WZ_CATS.forEach(c => { foci[c] = Array.from({ length: counts[c] || 0 }, (_, i) => wzNextFocus(blk, c, i)); });
+  return foci;
+}
+function wzFreeStart(start, weeks) {
+  let s = start, guard = 0;
+  while (overlapping(s, weeks, null) && guard++ < 520) s = addDays(s, 7);
+  return s;
+}
+function wzNew(opts = {}) {
+  const blk = WZ_BLOCKS.includes(opts.blk) ? opts.blk : 'max';
+  const today = todayStr(), mon = dayIdx(today) === 0 ? today : addDays(mondayOf(today), 7);
+  const weeks = WZ_WEEKS[blk];
+  const g = opts.from;
+  const opt = g ? clone(g.opt) : { exp: 'mid', dur: 90, grip: 'half', edge: 20, pull: BASE_EX[S.lang][0], tests: true, retest: true, auto: true, avail: [1, 1, 1, 1, 1, 1, 1] };
+  const foci = g ? wzFociFor(blk, Object.fromEntries(WZ_CATS.map(c => [c, (g.foci[c] || []).length]))) : clone(WZ_DEF[blk]);
+  return { blk, start: wzFreeStart(opts.start || mon, weeks), weeks, deload: true, name: '', foci, opt, els: [], sel: null, pending: null, prevDays: g ? g.days : null, confirm: false };
+}
+
+/* ---------- proposal: elements and their exercises ---------- */
+function wzBuildEls(wz) {
+  const old = wz.els || [];
+  const els = [];
+  WZ_CATS.forEach(cat => wz.foci[cat].forEach((f, i) => {
+    const key = cat + i, prev = old.find(e => e.key === key && e.f === f);
+    let day = prev ? prev.day : null;
+    if (day == null && !old.length && wz.prevDays && wz.prevDays[key] != null) day = wz.prevDays[key];
+    els.push({ id: key, key, cat, f, day });
+  }));
+  wz.els = els; wz.sel = null; wz.pending = null;
+}
+const wzEx = i => BASE_EX[S.lang][i];
+const kItem = (ex, n, r, note = '') => ({ id: newId('i'), kind: 'kraft', ex, sets: Array.from({ length: n }, () => ({ r, kg: 0 })), note });
+function wzHang(f, wz) {
+  const o = wz.opt, d = WZ_SETS[o.exp];
+  const x = {
+    hmax: { proto: 'max', hang: wz.blk === 'power' ? 7 : 10, rest: 0, reps: 1, n: 5 + d, note: 'wn_hmax' },
+    hmin: { proto: 'minedge', hang: 10, rest: 0, reps: 1, n: 5 + d, note: 'wn_hmin' },
+    hrep: { proto: 'rep', hang: 7, rest: 3, reps: 6, n: 4 + d, note: 'wn_hrep' },
+    hlong: { proto: 'long', hang: 20, rest: 10, reps: 3, n: 4 + d, note: 'wn_hlong' }
+  }[f];
+  const n = Math.max(2, x.n);
+  const it = { id: newId('i'), kind: 'hang', proto: x.proto, grip: o.grip, arm: '2', hang: x.hang, rest: x.rest, reps: x.reps, edges: Array(n).fill(o.edge), loads: Array(n).fill(0), sets: n, note: t(x.note) };
+  if (o.auto && f !== 'hmin') it.auto = { ...autoDefaults(it, { goal: wz.blk }), on: true };
+  return it;
+}
+function wzKraft(f, wz) {
+  const o = wz.opt, d = WZ_SETS[o.exp];
+  const reps = f === 'kpower' ? 3 : PROG[wz.blk].reps;
+  const main = kItem(o.pull || wzEx(0), Math.max(2, (f === 'kfull' ? 3 : 4) + d), reps, t(f === 'kpower' ? 'wn_kpower' : 'wn_kmain'));
+  if (o.auto) main.auto = { ...autoDefaults(main, { goal: f === 'kpower' ? 'power' : wz.blk }), on: true };
+  const extra = {
+    kpull: [kItem(wzEx(2), 3, 3, t('wn_lockoff')), kItem(wzEx(5), 3, 8), kItem(wzEx(6), 3, 12)],
+    kpower: [kItem(wzEx(5), 3, 8), kItem(wzEx(6), 3, 10), kItem(wzEx(7), 3, 8)],
+    kfull: [kItem(wzEx(6), 3, 12), kItem(wzEx(12), 3, 10), kItem(wzEx(5), 3, 10)]
+  }[f];
+  return [main, ...extra.slice(0, { 60: 1, 90: 2, 120: 3 }[o.dur] || 2)];
+}
+function wzAnta(wz) {
+  const list = [kItem(wzEx(6), 3, 15), kItem(wzEx(13), 3, 15)];
+  if (wz.opt.dur >= 90) list.push(kItem(wzEx(8), 3, 10));
+  list.push({ id: newId('i'), kind: 'climb', text: t('wt_mob') });
+  return list;
+}
+const wzTestHang = wz => ({ id: newId('i'), kind: 'hang', proto: 'max', grip: wz.opt.grip, arm: '2', hang: 10, rest: 0, reps: 1, edges: [wz.opt.edge, wz.opt.edge, wz.opt.edge], loads: [0, 0, 0], sets: 3, note: t('wn_thang') });
+const wzTestKraft = wz => ({ id: newId('i'), kind: 'kraft', ex: wz.opt.pull || wzEx(0), sets: [{ r: 3, kg: 0 }, { r: 2, kg: 0 }, { r: 1, kg: 0 }], note: t('wn_tkraft') });
+function wzItems(e, wz) {
+  if (e.cat === 'hang') return [wzHang(e.f, wz)];
+  if (e.cat === 'kraft') return wzKraft(e.f, wz);
+  if (e.cat === 'anta') return wzAnta(wz);
+  return [{ id: newId('i'), kind: 'climb', text: t('wt_' + e.f, { min: wz.opt.dur }) }];
+}
+const wzRank = e => ({ hang: 0, board: 1, boulder: 1, rope: 1, kraft: 2, anta: 3 }[e.cat]);
+function wzOrderNote(e, els) {
+  const climbSameDay = els.some(x => x.day === e.day && ['boulder', 'board', 'rope'].includes(x.cat));
+  if (!climbSameDay) return '';
+  if (e.cat === 'hang') return t('wn_hang_first');
+  if (e.cat === 'kraft') return t('wn_kraft_after');
+  return '';
+}
+function wzSession(e, wz, test) {
+  if (test) return { id: newId('s'), day: e.day, type: 'test', name: t(e.cat === 'hang' ? 'wz_test_hang' : 'wz_test_kraft'), note: '', items: [e.cat === 'hang' ? wzTestHang(wz) : wzTestKraft(wz)] };
+  const named = e.cat === 'hang' || e.cat === 'kraft';
+  return { id: newId('s'), day: e.day, type: WZ_F[e.f].type, name: named ? wzFName(e.f) : '', note: wzOrderNote(e, wz.els), items: wzItems(e, wz) };
+}
+
+/* ---------- rest rules ---------- */
+function wzIssues(els, o) {
+  const pl = els.filter(e => e.day != null), out = [];
+  const L = e => WZ_F[e.f];
+  for (let i = 0; i < pl.length; i++) for (let j = i + 1; j < pl.length; j++) {
+    const a = pl[i], b = pl[j], d = cdist(a.day, b.day);
+    if (L(a).fl === 2 && L(b).fl === 2 && d < 2) out.push({ k: d === 0 ? 'ffsame' : 'ff', ids: [a.id, b.id] });
+    if (L(a).pl === 2 && L(b).pl === 2 && d < 2) out.push({ k: 'pp', ids: [a.id, b.id] });
+  }
+  pl.filter(e => L(e).fresh).forEach(e => {
+    const prev = (e.day + 6) % 7, x = pl.find(y => y.day === prev && (L(y).fl || 0) >= 1);
+    if (x) out.push({ k: 'fresh', ids: [e.id, x.id] });
+  });
+  if (pl.length) {
+    const train = [0, 1, 2, 3, 4, 5, 6].map(d => pl.some(e => e.day === d && e.cat !== 'anta'));
+    if (train.every(Boolean)) out.push({ k: 'norest', ids: [] });
+    else {
+      let run = 0, best = 0;
+      for (let i = 0; i < 14; i++) { run = train[i % 7] ? run + 1 : 0; best = Math.max(best, run); }
+      if (best > 3) out.push({ k: 'streak', ids: [], n: best });
+    }
+  }
+  pl.filter(e => o.avail && !o.avail[e.day]).forEach(e => out.push({ k: 'avail', ids: [e.id] }));
+  return out;
+}
+const sameIssue = (a, b) => a.k === b.k && a.n === b.n && a.ids.slice().sort().join() === b.ids.slice().sort().join();
+function wzIssueText(is, els) {
+  const n = i => { const e = els.find(x => x.id === is.ids[i]); return e ? wzElName(e) : ''; };
+  return t('wi_' + is.k, { a: n(0), b: n(1), n: is.n });
+}
+function wzScore(els, o) {
+  let s = wzIssues(els, o).reduce((a, x) => a + WZ_WEIGHT[x.k], 0);
+  for (let d = 0; d < 7; d++) { const c = els.filter(e => e.day === d && e.cat !== 'anta').length; s += c * c * 0.3; }
+  return s;
+}
+/* Many randomised greedy passes (hardest sessions first), keeping the arrangement with the fewest warnings. */
+function wzAuto(wz) {
+  const o = wz.opt;
+  const prio = e => (WZ_F[e.f].fl || 0) * 3 + (WZ_F[e.f].pl || 0) * 2 + (WZ_F[e.f].fresh ? 1 : 0);
+  let best = null, bestScore = Infinity;
+  for (let tr = 0; tr < 300; tr++) {
+    const els = wz.els.map(e => ({ ...e, day: null }));
+    const order = els.map(e => ({ e, k: prio(e) + Math.random() * 1.5 })).sort((a, b) => b.k - a.k).map(x => x.e);
+    order.forEach(e => {
+      let bd = 0, bs = Infinity;
+      for (let d = 0; d < 7; d++) { e.day = d; const s = wzScore(els, o) + Math.random() * 0.5; if (s < bs) { bs = s; bd = d; } }
+      e.day = bd;
+    });
+    const sc = wzScore(els, o);
+    if (sc < bestScore) { bestScore = sc; best = els; }
+  }
+  wz.els = best; wz.sel = null; wz.pending = null;
+}
+
+/* ---------- create the block ---------- */
+function wzCreate(pg, el) {
+  const wz = pg.wz, err = $('#wz-err');
+  if (wz.els.some(e => e.day == null)) { err.textContent = t('wz_unplaced'); return; }
+  const clash = overlapping(wz.start, wz.weeks, null);
+  if (clash) { err.textContent = t('e_overlap', { name: clash.name }) + ' ' + t('wz_overlap_fix'); return; }
+  if (wzIssues(wz.els, wz.opt).length && !armed(el, t('wz_create_sure'))) return;
+  const els = wz.els.slice().sort((a, b) => a.day - b.day || wzRank(a) - wzRank(b));
+  const sessions = els.map(e => wzSession(e, wz, false));
+  const testWeek = () => {
+    const list = clone(sessions);
+    ['hang', 'kraft'].forEach(cat => { const i = els.findIndex(e => e.cat === cat); if (i >= 0) list[i] = wzSession(els[i], wz, true); });
+    return list;
+  };
+  const hasTests = els.some(e => e.cat === 'hang' || e.cat === 'kraft');
+  const overrides = {};
+  if (hasTests && wz.opt.tests) overrides[0] = testWeek();
+  if (hasTests && wz.opt.retest && wz.deload && wz.weeks > 1) overrides[wz.weeks - 1] = testWeek();
+  const b = {
+    id: newId('b'), name: wz.name.trim() || `${t('g_' + wz.blk)} · ${t('kw', { n: isoWeek(wz.start) })}`,
+    goal: wz.blk, goalText: '', start: wz.start, weeks: wz.weeks, deload: wz.deload, color: P.blocks.length % COLORS.length,
+    sessions, sessionsB: [], overrides, weekMode: {},
+    gen: { foci: clone(wz.foci), opt: clone(wz.opt), days: Object.fromEntries(wz.els.map(e => [e.key, e.day])) }
+  };
+  P.blocks.push(b); savePlan();
+  state.planNav = [{ p: 'season' }, { p: 'block', id: b.id, w: hasTests && wz.opt.tests ? 0 : 'tpl' }];
+  renderPlan(); window.scrollTo(0, 0);
+  toast(t('wz_done'));
+}
+
+/* ---------- pages ---------- */
+const WZ_STEPS = ['wz_s1', 'wz_s2', 'wz_s3', 'wz_s4', 'wz_s5', 'wz_s6'];
+function wizardHTML(pg) {
+  const wz = pg.wz, st = pg.step;
+  const prog = `<div class="wz-prog" aria-hidden="true">${WZ_STEPS.map((_, i) => `<i class="${i < st ? 'on' : ''}"></i>`).join('')}</div>`;
+  const head = `<div class="card"><h2>${esc(t('wz_title'))}</h2>${prog}<p class="lbl" style="margin:0">${esc(t('wz_step', { n: st, name: t(WZ_STEPS[st - 1]) }))}</p>${st === 1 ? hintP(t('wz_intro')) : ''}</div>`;
+  const body = [wzStep1, wzStep2, wzStep3, wzStep4, wzStep5, wzStep6][st - 1](wz);
+  const nav = `<div class="card"><p class="err" id="wz-err"></p><div class="row" style="justify-content:space-between">
+      ${st > 1 ? `<button type="button" class="btn ghost" data-act="wzprev">${esc(t('wz_prev'))}</button>` : '<span></span>'}
+      ${st < 6 ? `<button type="button" class="btn" data-act="wznext">${esc(t('wz_next'))}</button>`
+      : `<button type="button" class="btn" data-act="wzcreate"${wz.els.some(e => e.day == null) ? ' disabled' : ''}>${esc(t('wz_create'))}</button>`}</div></div>`;
+  return head + body + nav;
+}
+function wzStep1(wz) {
+  const blks = WZ_BLOCKS.map(b => `<label class="check"><input type="radio" name="wz-blk" value="${b}" data-chg="wz" data-k="blk"${wz.blk === b ? ' checked' : ''}><span><b>${esc(t('g_' + b))}</b><span class="hint">${esc(t('wbd_' + b))}</span></span></label>`).join('');
+  return `<div class="card"><div class="lbl">${esc(t('wz_blk'))}</div><div class="items">${blks}</div></div>
+    <div class="card"><div class="grid">
+      <label class="f"><span>${esc(t('b_start'))}</span><span class="hint">${esc(t('b_start_hint'))}</span><input type="date" data-chg="wz" data-k="start" value="${wz.start}"></label>
+      <label class="f"><span>${esc(t('b_weeks'))}</span><span class="hint">${esc(t('wz_weeks_hint', { n: WZ_WEEKS[wz.blk] }))}</span><input type="number" data-chg="wz" data-k="weeks" inputmode="numeric" min="1" max="52" value="${wz.weeks}"></label>
+      <label class="check full"><input type="checkbox" data-chg="wz" data-k="deload"${wz.deload ? ' checked' : ''}><span><b>${esc(t('b_deload'))}</b><span class="hint">${esc(t('b_deload_hint'))}</span></span></label>
+      <label class="f full"><span>${esc(t('wz_name'))}</span><input data-chg="wz" data-k="name" value="${esc(wz.name)}" placeholder="${esc(`${t('g_' + wz.blk)} · ${t('kw', { n: isoWeek(wz.start) })}`)}" autocomplete="off"></label>
+    </div></div>`;
+}
+function wzStep2(wz) {
+  const rows = WZ_CATS.map(c => `<div class="stepper-row"><span><b>${esc(t('wcat_' + c))}</b><span class="hint">${esc(t('wcath_' + c))}</span></span>
+      <div class="stepper"><button type="button" data-act="wzdec" data-c="${c}" aria-label="−">−</button><output>${wz.foci[c].length}</output><button type="button" data-act="wzinc" data-c="${c}" aria-label="+">+</button></div></div>`).join('');
+  const hi = wzHigh(wz.foci), tot = wzTotal(wz.foci);
+  return `<div class="card"><div class="lbl">${esc(t('wz_per_week'))}</div>${hintP(t('wz_per_week_hint', { blk: t('g_' + wz.blk) }))}<div class="items">${rows}</div>
+    <div class="banner${hi > 3 ? ' warn' : ''}"><b>${esc(t('wz_sum', { n: tot, f: hi }))}</b>${hi > 3 ? `<span>${esc(t('wi_many'))}</span>` : ''}</div></div>`;
+}
+function wzStep3(wz) {
+  const cards = WZ_CATS.filter(c => wz.foci[c].length).map(c => {
+    const rows = wz.foci[c].map((f, i) => {
+      const fi = WZ_F[f].fl === 2 ? ` · ${t('wz_fi')}` : '';
+      const pick = WZ_OPTS[c].length > 1
+        ? `<select data-chg="wzf" data-c="${c}" data-i="${i}">${WZ_OPTS[c].map(x => `<option value="${x}"${x === f ? ' selected' : ''}>${esc(wzFName(x))}${wzRec(wz.blk, x) ? ' · ' + esc(t('wz_rec')) : ''}</option>`).join('')}</select>`
+        : `<b>${esc(wzFName(f))}</b>`;
+      return `<div class="f"><span class="lbl">${esc(t('wz_sess_n', { n: i + 1 }))}${esc(fi)}</span>${pick}${hintP(t('wfd_' + f))}</div>`;
+    }).join('');
+    return `<div class="card"><h2>${esc(t('wcat_' + c))}</h2>${rows}</div>`;
+  }).join('');
+  const hi = wzHigh(wz.foci);
+  return cards + (hi > 3 ? `<div class="banner warn">${esc(t('wz_sum', { n: wzTotal(wz.foci), f: hi }))} · ${esc(t('wi_many'))}</div>` : '');
+}
+function wzStep4(wz) {
+  const o = wz.opt;
+  const seg = (k, vals, label) => `<div class="seg" role="group">${vals.map(v => `<button type="button" data-act="wzopt" data-k="${k}" data-v="${v}" aria-pressed="${String(o[k]) === String(v)}">${esc(label(v))}</button>`).join('')}</div>`;
+  const hasHang = wz.foci.hang.length > 0, hasKraft = wz.foci.kraft.length > 0;
+  const heavy = wz.foci.hang.some(f => f === 'hmax' || f === 'hmin') || wz.foci.board.length > 0;
+  const opts = (list, cur) => list.map(x => `<option value="${x.id}"${x.id === cur ? ' selected' : ''}>${esc(x[S.lang])}</option>`).join('');
+  return `<div class="card">
+      <div class="f"><span class="lbl">${esc(t('wz_exp'))}</span>${seg('exp', ['beg', 'mid', 'adv'], v => t('wz_' + v))}${hintP(t('wz_exp_hint'))}</div>
+      ${o.exp === 'beg' && heavy ? `<div class="banner warn">${esc(t('wi_beg_hang'))}</div>` : ''}
+      <div class="f"><span class="lbl">${esc(t('wz_dur'))}</span>${seg('dur', [60, 90, 120], v => v + ' min')}${hintP(t('wz_dur_hint'))}</div>
+    </div>
+    ${hasHang ? `<div class="card"><h2>${esc(t('wcat_hang'))}</h2><div class="grid">
+      <label class="f"><span>${esc(t('wz_grip'))}</span><select data-chg="wzo" data-k="grip">${opts(GRIPS, o.grip)}</select></label>
+      <label class="f"><span>${esc(t('wz_edge'))}</span><input type="number" data-chg="wzo" data-k="edge" inputmode="decimal" min="4" max="60" value="${esc(o.edge)}"></label></div></div>` : ''}
+    ${hasKraft ? `<div class="card"><h2>${esc(t('wcat_kraft'))}</h2>
+      <label class="f"><span>${esc(t('wz_pull'))}</span><input list="exlist" data-chg="wzo" data-k="pull" value="${esc(o.pull)}" autocomplete="off"></label></div>` : ''}
+    <div class="card">
+      ${hasHang || hasKraft ? `<label class="check"><input type="checkbox" data-chg="wzo" data-k="tests"${o.tests ? ' checked' : ''}><span><b>${esc(t('wz_tests'))}</b><span class="hint">${esc(t('wz_tests_hint'))}</span></span></label>
+      ${wz.deload ? `<label class="check"><input type="checkbox" data-chg="wzo" data-k="retest"${o.retest ? ' checked' : ''}><span><b>${esc(t('wz_retest'))}</b><span class="hint">${esc(t('wz_retest_hint'))}</span></span></label>` : ''}
+      <label class="check"><input type="checkbox" data-chg="wzo" data-k="auto"${o.auto ? ' checked' : ''}><span><b>${esc(t('wz_auto'))}</b><span class="hint">${esc(t('wz_auto_hint'))}</span></span></label>` : ''}
+      <div class="f"><span class="lbl">${esc(t('wz_avail'))}</span><div class="chips">${[0, 1, 2, 3, 4, 5, 6].map(d => `<button type="button" class="chip" data-act="wzavail" data-d="${d}" aria-pressed="${!!o.avail[d]}">${esc(t('d' + d))}</button>`).join('')}</div>${hintP(t('wz_avail_hint'))}</div>
+    </div>`;
+}
+function wzStep5(wz) {
+  const hasHang = wz.els.some(e => e.cat === 'hang'), hasKraft = wz.els.some(e => e.cat === 'kraft');
+  const info = [
+    t('wz_prop_hint'),
+    (hasHang || hasKraft) && wz.opt.tests ? t('wz_tests_info') : '',
+    (hasHang || hasKraft) && wz.opt.retest && wz.deload && wz.weeks > 1 ? t('wz_retest_info') : '',
+    (hasHang || hasKraft) && wz.opt.auto ? t('wz_prog_info', { start: fmt(PROG[wz.blk].hang[0], 1), inc: fmt(PROG[wz.blk].hang[1], 1) }) : '',
+    wz.deload ? t('wz_deload_info') : ''
+  ].filter(Boolean).map(s => `<span>${esc(s)}</span>`).join('');
+  const cards = wz.els.map(e => {
+    const items = wzItems(e, wz).map(it => { const x = itemSummary(it); return `<div class="item"><span><span class="st">${esc(x.t)}</span><span class="sd" style="white-space:pre-line">${esc(it.kind === 'climb' ? it.text : x.d)}</span>${it.note ? `<span class="sd">${esc(it.note)}</span>` : ''}</span><span></span></div>`; }).join('');
+    const fam = typeFam(WZ_F[e.f].type);
+    return `<div class="card" style="border-left:6px solid ${TYPE_COLOR[fam]}"><div class="row" style="justify-content:space-between"><h2>${esc(wzFName(e.f))}</h2>
+      <button type="button" class="btn danger small" data-act="wzrm" data-id="${e.id}">${esc(t('wz_rm'))}</button></div>
+      ${hintP(t('wcat_' + e.cat) + (WZ_F[e.f].fl === 2 ? ' · ' + t('wz_fi') : ''))}<div class="items">${items}</div></div>`;
+  }).join('');
+  return `<div class="banner">${info}</div>${cards || emptyBox(t('wz_none'))}`;
+}
+function wzStep6(wz) {
+  const o = wz.opt, issues = wzIssues(wz.els, o);
+  const fam = e => TYPE_COLOR[typeFam(WZ_F[e.f].type)];
+  const pool = wz.els.filter(e => e.day == null);
+  const poolHTML = pool.length
+    ? `<div class="chips">${pool.map(e => `<button type="button" class="chip" data-act="wzsel" data-id="${e.id}" aria-pressed="${wz.sel === e.id}"><span class="dot" style="background:${fam(e)};border-color:${fam(e)}"></span>${esc(wzFName(e.f))}</button>`).join('')}</div>${hintP(t('wz_pool_hint'))}`
+    : hintP(t('wz_pool_done'));
+  let pend = '';
+  if (wz.pending) {
+    const trial = wz.els.map(e => (e.id === wz.pending.id ? { ...e, day: wz.pending.day } : e));
+    pend = `<div class="banner warn" id="wz-pending"><b>${esc(t('wz_warn_title', { day: t('dl' + wz.pending.day) }))}</b>
+      <ul class="wz-issues">${wz.pending.issues.map(is => `<li>${esc(wzIssueText(is, trial))}</li>`).join('')}</ul>
+      <div class="row"><button type="button" class="btn small" data-act="wzok">${esc(t('wz_ok'))}</button><button type="button" class="btn ghost small" data-act="wzno">${esc(t('wz_cancel'))}</button></div></div>`;
+  }
+  let days = '';
+  for (let d = 0; d < 7; d++) {
+    const list = wz.els.filter(e => e.day === d).sort((a, b) => wzRank(a) - wzRank(b));
+    const un = !o.avail[d];
+    days += `<div class="dayrow${un ? ' unavail' : ''}"><div class="dayhead"><span>${esc(t('dl' + d))}${un ? ` <small>· ${esc(t('wz_unavail'))}</small>` : ''}</span>
+      ${wz.sel ? `<button type="button" class="add" data-act="wzplace" data-d="${d}">${esc(t('wz_here'))}</button>` : ''}</div>
+      ${list.map(e => `<div class="sess${wz.sel === e.id ? ' sel' : ''}"><span class="bar8" style="background:${fam(e)}"></span>
+        <button type="button" class="open" data-act="wzsel" data-id="${e.id}"><span class="st">${esc(wzFName(e.f))}</span><span class="sd">${esc(t('wcat_' + e.cat))}${WZ_F[e.f].fl === 2 ? ' · ' + esc(t('wz_fi')) : ''} · ${esc(t(wz.sel === e.id ? 'wz_moving' : 'wz_move'))}</span></button>
+        <button type="button" class="wz-x" data-act="wzun" data-id="${e.id}" aria-label="${esc(t('wz_rm'))}">×</button></div>`).join('')}
+      ${!list.length && !un ? `<span class="prefill">${esc(t('ty_rest'))}</span>` : ''}</div>`;
+  }
+  const issuesHTML = issues.length
+    ? `<div class="banner warn"><b>${esc(t('wz_issues'))}</b><ul class="wz-issues">${issues.map(is => `<li>${esc(wzIssueText(is, wz.els))}</li>`).join('')}</ul></div>`
+    : (pool.length ? '' : `<div class="banner">${esc(t('wz_fine'))}</div>`);
+  const rules = `<details class="wz-rules"><summary>${esc(t('wz_rules'))}</summary><ul class="wz-issues">${t('wz_rules_txt').split('|').map(r => `<li>${esc(r)}</li>`).join('')}</ul></details>`;
+  return `<div class="card"><div class="row" style="justify-content:space-between"><h2>${esc(t('wz_pool'))}</h2>
+      <div class="row"><button type="button" class="btn ghost small" data-act="wzreset">${esc(t('wz_reset'))}</button><button type="button" class="btn small" data-act="wzauto">${esc(t('wz_auto_dist'))}</button></div></div>
+      ${poolHTML}${pend}</div>
+    <div class="card">${days}</div>
+    <div class="card">${issuesHTML}${rules}</div>`;
+}
+
+/* ---------- actions ---------- */
+const wzPg = () => navTop();
+function wzRender() { renderPlan(); }
+function wzGo(step) { const pg = wzPg(); pg.step = step; renderPlan(); window.scrollTo(0, 0); }
+function wzBack() { const pg = wzPg(); if (pg.p !== 'wizard' || pg.step <= 1) return false; wzGo(pg.step - 1); return true; }
+function openWizard(opts) { go({ p: 'wizard', step: 1, wz: wzNew(opts) }); }
+
+Object.assign(ACTS, {
+  wizard: () => openWizard({}),
+  wznextblock() {
+    const b = findBlock(navTop().id); if (!b) return;
+    openWizard({ blk: WZ_NEXT[b.goal] || 'base', start: blockEnd(b), from: b.gen });
+  },
+  wzprev: () => wzBack(),
+  wznext() {
+    const pg = wzPg(), wz = pg.wz, err = $('#wz-err');
+    if (pg.step === 1) {
+      if (!wz.start) { err.textContent = t('e_bstart'); return; }
+      if (!(wz.weeks >= 1 && wz.weeks <= 52)) { err.textContent = t('e_bweeks'); return; }
+      const clash = overlapping(wz.start, wz.weeks, null);
+      if (clash) { err.textContent = t('e_overlap', { name: clash.name }); return; }
+    }
+    if (pg.step === 2 && !wzTotal(wz.foci)) { err.textContent = t('wz_none'); return; }
+    if (pg.step === 4) wzBuildEls(wz);
+    if (pg.step === 5 && !wz.els.length) { err.textContent = t('wz_none'); return; }
+    wzGo(pg.step + 1);
+  },
+  wzinc(el) { const wz = wzPg().wz, c = el.dataset.c, l = wz.foci[c]; if (l.length < 7) l.push(wzNextFocus(wz.blk, c, l.length)); wzRender(); },
+  wzdec(el) { const wz = wzPg().wz; wz.foci[el.dataset.c].pop(); wzRender(); },
+  wzopt(el) { const o = wzPg().wz.opt, k = el.dataset.k; o[k] = k === 'dur' ? Number(el.dataset.v) : el.dataset.v; wzRender(); },
+  wzavail(el) { const o = wzPg().wz.opt, d = Number(el.dataset.d); o.avail[d] = o.avail[d] ? 0 : 1; wzRender(); },
+  wzrm(el) {
+    const wz = wzPg().wz, e = wz.els.find(x => x.id === el.dataset.id); if (!e) return;
+    const i = Number(e.key.slice(e.cat.length));
+    wz.foci[e.cat].splice(i, 1);
+    const days = wz.els.filter(x => x !== e).map(x => x.day);
+    wz.els = [];
+    wzBuildEls(wz);
+    wz.els.forEach((x, j) => { x.day = days[j] ?? null; });
+    wzRender();
+  },
+  wzsel(el) { const wz = wzPg().wz; wz.sel = wz.sel === el.dataset.id ? null : el.dataset.id; wz.pending = null; wzRender(); },
+  wzplace(el) {
+    const wz = wzPg().wz, d = Number(el.dataset.d), e = wz.els.find(x => x.id === wz.sel);
+    if (!e) return;
+    const before = wzIssues(wz.els, wz.opt);
+    const trial = wz.els.map(x => (x.id === e.id ? { ...x, day: d } : x));
+    const fresh = wzIssues(trial, wz.opt).filter(is => !before.some(b => sameIssue(b, is)));
+    if (fresh.length) wz.pending = { id: e.id, day: d, issues: fresh };
+    else { e.day = d; wz.sel = null; wz.pending = null; }
+    wzRender();
+    if (wz.pending && $('#wz-pending')) $('#wz-pending').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  },
+  wzok() { const wz = wzPg().wz, p = wz.pending, e = p && wz.els.find(x => x.id === p.id); if (e) e.day = p.day; wz.pending = null; wz.sel = null; wzRender(); },
+  wzno() { const wz = wzPg().wz; wz.pending = null; wzRender(); },
+  wzun(el) { const wz = wzPg().wz, e = wz.els.find(x => x.id === el.dataset.id); if (e) e.day = null; wz.sel = null; wz.pending = null; wzRender(); },
+  wzauto() { wzAuto(wzPg().wz); wzRender(); },
+  wzreset() { const wz = wzPg().wz; wz.els.forEach(e => { e.day = null; }); wz.sel = null; wz.pending = null; wzRender(); },
+  wzcreate: el => wzCreate(wzPg(), el)
+});
+Object.assign(CHG, {
+  wz(el) {
+    const wz = wzPg().wz, k = el.dataset.k;
+    if (k === 'blk') {
+      wz.blk = el.value; wz.foci = clone(WZ_DEF[wz.blk]); wz.weeks = WZ_WEEKS[wz.blk]; wz.els = []; wz.prevDays = null;
+    } else if (k === 'start') { if (el.value) wz.start = mondayOf(el.value); }
+    else if (k === 'weeks') wz.weeks = parseInt(el.value, 10);
+    else if (k === 'deload') wz.deload = el.checked;
+    else if (k === 'name') { wz.name = el.value; return; }
+    wzRender();
+  },
+  wzf(el) { const wz = wzPg().wz; wz.foci[el.dataset.c][Number(el.dataset.i)] = el.value; wzRender(); },
+  wzo(el) {
+    const o = wzPg().wz.opt, k = el.dataset.k;
+    if (el.type === 'checkbox') o[k] = el.checked;
+    else if (k === 'edge') { const v = parseFloat(el.value); if (v > 0) o.edge = v; }
+    else o[k] = el.value.trim();
+    if (el.type === 'checkbox') wzRender();
+  }
+});
+
+/* ---------- texts ---------- */
+Object.assign(I18N.de, {
+  wz_title: 'Plan mit Griffbuch', wz_btn: 'Plan mit Griffbuch erstellen',
+  wz_intro: 'Beantworte ein paar Fragen. Griffbuch schlägt dir daraus einen Block mit Einheiten, Übungen und Tests vor. Danach kannst du alles im Plan anpassen.',
+  wz_step: 'Schritt {n} von 6 · {name}', wz_s1: 'Block', wz_s2: 'Umfang pro Woche', wz_s3: 'Einheiten', wz_s4: 'Umsetzung', wz_s5: 'Vorschlag', wz_s6: 'Woche verteilen',
+  wz_next: 'Weiter', wz_prev: 'Zurück', wz_blk: 'Art des Blocks', wz_weeks_hint: 'empfohlen: {n}', wz_name: 'Name (optional)',
+  wbd_base: 'Viel Volumen auf moderatem Niveau, Technik, Ganzkörperkraft. Guter Start in die Saison oder nach einer Pause.',
+  wbd_endu: 'Lange Belastungen mit Routen, Circuits und ARC. Verbessert Ausdauer und Erholung zwischen den Zügen.',
+  wbd_max: 'Maximale Finger- und Zugkraft durch kurze, sehr harte Belastungen mit langen Pausen.',
+  wbd_pe: 'Harte Züge über längere Sequenzen, 4×4 und Intervalle. Typisch vor einer Leistungsphase.',
+  wbd_power: 'Dynamische Züge mit maximalem Krafteinsatz, wenig Volumen, volle Pausen.',
+  wz_per_week: 'Einheiten pro Woche', wz_per_week_hint: 'Vorbelegt mit einer typischen Woche für {blk}. Im nächsten Schritt legst du fest, was jede Einheit genau ist.',
+  wcat_boulder: 'Bouldern', wcat_board: 'Board', wcat_hang: 'Hangboard', wcat_rope: 'Seilklettern', wcat_kraft: 'Krafttraining', wcat_anta: 'Antagonisten / Mobility',
+  wcath_boulder: 'In der Halle oder am Fels', wcath_board: 'Moonboard, Kilter, Tension …', wcath_hang: 'Fingerkraft gezielt', wcath_rope: 'Routen in Halle oder Fels',
+  wcath_kraft: 'Klimmzüge, Rumpf, Ganzkörper', wcath_anta: 'Drückende Muskeln, Schultern, Beweglichkeit',
+  wz_sum: '{n} Einheiten pro Woche, davon {f} fingerintensiv',
+  wi_many: 'Mehr als 3 fingerintensive Einheiten pro Woche lassen sich kaum mit 48 h Abstand verteilen. Du kannst sie am selben Tag kombinieren (z. B. Hangboard vor dem Klettern), wirst dann aber gewarnt.',
+  wz_none: 'Wähle mindestens eine Einheit.', wz_rec: 'empfohlen', wz_fi: 'fingerintensiv', wz_sess_n: 'Einheit {n}',
+  wf_blimit: 'Limit-Bouldern', wf_proj: 'Projektieren', wf_bpower: 'Power / Dynamik', wf_bvol: 'Freies Bouldern (Volumen)', wf_b4x4: 'Ausdauer-Bouldern (4×4, Circuits)',
+  wf_btech: 'Technik-Bouldern', wf_board: 'Board-Session', wf_hmax: 'Max Hangs', wf_hmin: 'Min Edge', wf_hrep: 'Repeater 7/3', wf_hlong: 'Dauerhänge (Basis)',
+  wf_rvol: 'Ausdauer / Volumen (ARC)', wf_rpe: 'Kraftausdauer-Intervalle', wf_rproj: 'Projektieren am Seil', wf_kpull: 'Kraft: Zug-Fokus', wf_kfull: 'Kraft: Ganzkörper',
+  wf_kpower: 'Kraft: explosiv', wf_anta: 'Antagonisten & Mobility',
+  wfd_blimit: 'Kurze Boulder an deiner Grenze, wenige Versuche, lange Pausen. Baut Maximalkraft beim Klettern auf.',
+  wfd_proj: 'Ein bis zwei harte Projekte ausbouldern und durchsteigen. Braucht ausgeruhte Finger.',
+  wfd_bpower: 'Dynamische Züge, Sprünge, Weitzüge mit maximalem Krafteinsatz.',
+  wfd_bvol: 'Viele Boulder unter deinem Limit, Bewegungsqualität und Volumen.',
+  wfd_b4x4: '4×4 oder Circuits: mehrere Boulder am Stück, kurze Pausen, Pump.',
+  wfd_btech: 'Leichte Boulder mit gezielten Technik-Drills, schont die Finger.',
+  wfd_board: 'Harte, standardisierte Probleme am Systemboard. Sehr fingerintensiv.',
+  wfd_hmax: 'Kurze Hänge (7–10 s) mit hoher Zusatzlast. Der Klassiker für Maximalkraft.',
+  wfd_hmin: 'Kleinste Leiste, an der du 10 s hältst, ohne Zusatzgewicht.',
+  wfd_hrep: '7 s hängen, 3 s Pause, 6 Wiederholungen pro Satz. Kraftausdauer der Finger.',
+  wfd_hlong: 'Längere Hänge mit wenig Last. Sanfter Einstieg und Sehnenaufbau.',
+  wfd_rvol: 'Viele leichte Routen oder 20–30 min am Stück (ARC). Grundlagenausdauer.',
+  wfd_rpe: 'Routen nahe der Onsight-Grenze mit kurzen Pausen oder Doppelte.',
+  wfd_rproj: 'Eine Route am Limit ausbouldern und durchsteigen. Braucht ausgeruhte Finger.',
+  wfd_kpull: 'Schwere Klimmzüge mit wenigen Wiederholungen, dazu Lock-offs und Rumpf.',
+  wfd_kfull: 'Zug, Druck, Beine und Rumpf mit mittleren Wiederholungen.',
+  wfd_kpower: 'Explosive Klimmzüge mit wenigen Wiederholungen und vollen Pausen.',
+  wfd_anta: 'Drückende Übungen, Unterarmstrecker, Schultern und Beweglichkeit. Beugt Verletzungen vor.',
+  wz_exp: 'Trainingserfahrung', wz_beg: 'Einsteiger', wz_mid: 'Fortgeschritten', wz_adv: 'Erfahren', wz_exp_hint: 'Bestimmt die Anzahl der Sätze.',
+  wz_dur: 'Zeit pro Einheit', wz_dur_hint: 'Bestimmt die Anzahl der Übungen und die Länge der Klettereinheiten.',
+  wz_grip: 'Griff', wz_edge: 'Leiste (mm)', wz_pull: 'Haupt-Zugübung',
+  wz_tests: 'Tests in Woche 1', wz_tests_hint: 'Hangboard-Maximum und Kraft-Maximum testen. Daraus berechnet Griffbuch die Gewichte für die restlichen Wochen.',
+  wz_retest: 'Re-Test in der Deload-Woche', wz_retest_hint: 'Zeigt deinen Fortschritt und liefert die Werte für den nächsten Block.',
+  wz_auto: 'Gewichte automatisch steigern', wz_auto_hint: 'Pro Woche etwas mehr Last passend zum Blockziel, weniger in der Deload-Woche.',
+  wz_avail: 'An welchen Tagen kannst du trainieren?', wz_avail_hint: 'Wird beim automatischen Verteilen beachtet.',
+  wi_beg_hang: 'Für Einsteiger (unter etwa 2 Jahren Klettern) sind Max Hangs, Min Edge und Board sehr belastend. Empfohlen sind Repeater oder Dauerhänge mit wenig Last.',
+  wz_prop_hint: 'So sieht eine normale Woche aus. Nach dem Erstellen kannst du alles im Plan ändern.',
+  wz_tests_info: 'Woche 1: Die erste Hangboard- und die erste Kraft-Einheit werden zum Test.',
+  wz_retest_info: 'Letzte Woche (Deload): Re-Test statt Training.',
+  wz_prog_info: 'Hangboard-Lasten starten bei {start} % deines Tests und steigen um {inc} Punkte pro Woche.',
+  wz_deload_info: 'Deload in der letzten Woche: etwa ein Drittel weniger Sätze und weniger Last.',
+  wz_rm: 'Entfernen', wz_pool: 'Noch zu verteilen', wz_pool_hint: 'Tippe eine Einheit an und dann bei einem Tag auf „Hierhin“.',
+  wz_pool_done: 'Alle Einheiten sind verteilt. Tippe eine Einheit an, um sie zu verschieben.',
+  wz_here: 'Hierhin', wz_auto_dist: 'Automatisch verteilen', wz_reset: 'Zurücksetzen', wz_unavail: 'kein Training',
+  wz_move: 'antippen zum Verschieben', wz_moving: 'wähle einen Tag',
+  wz_warn_title: 'Achtung, {day}:', wz_ok: 'Trotzdem hierhin', wz_cancel: 'Abbrechen',
+  wz_issues: 'Hinweise zur Woche', wz_fine: 'Alle Pausen-Regeln sind eingehalten.',
+  wz_create: 'Plan erstellen', wz_create_sure: 'Trotz Hinweisen erstellen?', wz_unplaced: 'Verteile zuerst alle Einheiten.',
+  wz_overlap_fix: 'Ändere den Start in Schritt 1.', wz_done: 'Plan erstellt',
+  wz_rules: 'Welche Regeln gelten?',
+  wz_rules_txt: 'Zwei fingerintensive Einheiten (Hangboard, Board, Limit, Projektieren, Power) liegen mindestens 48 h auseinander.|Schweres Zugtraining (Kraft mit Zug-Fokus oder explosiv) ebenfalls mindestens 48 h.|Projektieren und Limit-Bouldern brauchen ausgeruhte Finger: am Tag davor keine Einheit, die die Finger belastet.|Höchstens 3 Trainingstage am Stück und mindestens ein Ruhetag pro Woche. Antagonisten zählen nicht als Training.|Die Woche wiederholt sich: Sonntag und der folgende Montag liegen nebeneinander.|Das sind bewährte Faustregeln aus der Trainingspraxis, keine festen Gesetze. Hör auf deine Finger.',
+  wi_ff: '{a} und {b} sind beide fingerintensiv und liegen weniger als 48 h auseinander.',
+  wi_ffsame: '{a} und {b} am selben Tag: zwei fingerintensive Einheiten. Wenn du das willst, Hangboard nach dem Aufwärmen zuerst und insgesamt kürzer.',
+  wi_pp: '{a} und {b}: schweres Zugtraining braucht etwa 48 h Pause.',
+  wi_fresh: '{a} braucht ausgeruhte Finger, am Tag davor liegt {b}.',
+  wi_streak: '{n} Trainingstage am Stück. Empfohlen sind höchstens 3.',
+  wi_norest: 'Kein Ruhetag in der Woche. Plane mindestens einen, besser zwei ein.',
+  wi_avail: '{a} liegt an einem Tag, an dem du laut Schritt 4 nicht trainieren kannst.',
+  wz_nextblock: 'Nächsten Block vorschlagen', wz_test_hang: 'Test Hangboard', wz_test_kraft: 'Test Kraft',
+  wn_hmax: 'Nach dem Aufwärmen. Hängezeit halten, 3 min Pause zwischen den Sätzen. Last so wählen, dass 2–3 s Reserve bleiben.',
+  wn_hmin: 'Kleinste Leiste, an der du 10 s sauber hältst. 3 min Pause zwischen den Sätzen.',
+  wn_hrep: '7 s hängen, 3 s Pause, 6 Wiederholungen. 3 min Pause bis zum nächsten Satz.',
+  wn_hlong: 'Niedrige Intensität, nie bis zum Versagen. 2 min Pause zwischen den Sätzen.',
+  wn_kmain: '2–3 min Pause zwischen den Sätzen, saubere Ausführung.',
+  wn_kpower: 'Explosiv nach oben ziehen, langsam ablassen. 3 min Pause.',
+  wn_lockoff: '3–5 s pro Position halten (90° und 120°).',
+  wn_thang: 'Test: steigere die Zusatzlast in 3 Versuchen bis zu dem Gewicht, das du gerade noch 10 s hältst. Als Test eintragen.',
+  wn_tkraft: 'Test: steigere das Gewicht über 3, 2 und 1 Wiederholung bis zum Maximum. Als Test eintragen, daraus wird dein 1RM geschätzt.',
+  wn_hang_first: 'Am selben Tag wie Klettern: nach dem Aufwärmen zuerst Hangboard, dann klettern.',
+  wn_kraft_after: 'Am selben Tag wie Klettern: Krafttraining danach.',
+  wt_blimit: 'Aufwärmen 20–30 min, steigernd bis nahe ans Limit.\n3–5 Boulder an deinem Limit (kurz, 4–8 Züge), je 3–5 Versuche.\n3–4 min Pause zwischen Versuchen. Aufhören, sobald die Qualität sinkt.\nGesamt etwa {min} min.',
+  wt_proj: 'Ausgeruht starten. Aufwärmen 20–30 min.\n1–2 Projekte: Züge einzeln auschecken, dann Teilstücke verbinden.\n3–5 min Pause zwischen Versuchen.\nGesamt etwa {min} min.',
+  wt_bpower: 'Aufwärmen 20–30 min.\nDynamische Boulder, Weitzüge, Sprünge: 6–10 Probleme mit vollem Krafteinsatz, je 3–5 Versuche.\n3–5 min Pause. Schnelligkeit vor Volumen.\nGesamt etwa {min} min.',
+  wt_bvol: 'Lockeres Aufwärmen.\n20–40 Boulder 2–4 Grade unter deinem Limit, Fokus auf saubere Bewegung und Fußarbeit.\nKurze Pausen, kein Ausbouldern.\nGesamt etwa {min} min.',
+  wt_b4x4: 'Aufwärmen 20 min.\n4×4: 4 Boulder 3–4 Grade unter Limit direkt hintereinander, dann 3–4 min Pause, 4 Runden.\nAlternativ Circuits mit 20–40 Zügen.\nGesamt etwa {min} min.',
+  wt_btech: 'Leichte Boulder mit Drills: leise Füße, Hüfte an die Wand, Fersen- und Zehenhaken, Gegendruck.\nJedes Problem 2–3× wiederholen und flüssiger werden.\nGesamt etwa {min} min.',
+  wt_board: 'Aufwärmen 20–30 min, am Board leicht beginnen.\n4–6 Probleme nahe deinem Board-Limit, je höchstens 3–5 Versuche, 3 min Pause.\nSehr fingerintensiv: lieber früh aufhören.\nGesamt etwa {min} min.',
+  wt_rvol: 'Viele Routen deutlich unter deinem Limit, ruhig und flüssig.\nOder ARC: 20–30 min am Stück leicht klettern (leichter Pump, nie ausbrennen), 2–3 Runden.\nGesamt etwa {min} min.',
+  wt_rpe: 'Aufwärmen mit 2–3 leichten Routen.\n4–6 Routen nahe deiner Onsight-Grenze, Pause etwa so lang wie die Kletterzeit.\nOder Doppelte: 2–3 Routen direkt hintereinander, 3–4 Runden.\nGesamt etwa {min} min.',
+  wt_rproj: 'Ausgeruht starten. Aufwärmen mit 2–3 Routen.\nProjekt ausbouldern, Schlüsselstellen üben, dann 2–3 Durchstiegsversuche mit 20–30 min Pause.\nGesamt etwa {min} min.',
+  wt_mob: 'Mobility 10–15 min: Hüfte (Frosch, tiefer Ausfallschritt), Schultern, Unterarme dehnen.'
+});
+Object.assign(I18N.en, {
+  wz_title: 'Plan with Griffbuch', wz_btn: 'Create a plan with Griffbuch',
+  wz_intro: 'Answer a few questions. Griffbuch then suggests a block with sessions, exercises and tests. You can change everything in the plan afterwards.',
+  wz_step: 'Step {n} of 6 · {name}', wz_s1: 'Block', wz_s2: 'Weekly volume', wz_s3: 'Sessions', wz_s4: 'Details', wz_s5: 'Proposal', wz_s6: 'Arrange the week',
+  wz_next: 'Next', wz_prev: 'Back', wz_blk: 'Type of block', wz_weeks_hint: 'recommended: {n}', wz_name: 'Name (optional)',
+  wbd_base: 'Lots of volume at moderate level, technique, full-body strength. A good start to the season or after a break.',
+  wbd_endu: 'Long efforts with routes, circuits and ARC. Improves endurance and recovery between moves.',
+  wbd_max: 'Maximum finger and pulling strength through short, very hard efforts with long rests.',
+  wbd_pe: 'Hard moves over longer sequences, 4×4 and intervals. Typical before a performance phase.',
+  wbd_power: 'Dynamic moves with maximum effort, little volume, full rests.',
+  wz_per_week: 'Sessions per week', wz_per_week_hint: 'Prefilled with a typical week for {blk}. In the next step you decide what each session is.',
+  wcat_boulder: 'Bouldering', wcat_board: 'Board', wcat_hang: 'Hangboard', wcat_rope: 'Rope climbing', wcat_kraft: 'Strength training', wcat_anta: 'Antagonists / mobility',
+  wcath_boulder: 'Indoors or on rock', wcath_board: 'Moonboard, Kilter, Tension …', wcath_hang: 'Targeted finger strength', wcath_rope: 'Routes indoors or on rock',
+  wcath_kraft: 'Pull-ups, core, full body', wcath_anta: 'Pushing muscles, shoulders, mobility',
+  wz_sum: '{n} sessions per week, {f} of them finger-intensive',
+  wi_many: 'More than 3 finger-intensive sessions a week can hardly be spaced 48 h apart. You can combine them on one day (e.g. hangboard before climbing) but will be warned.',
+  wz_none: 'Choose at least one session.', wz_rec: 'recommended', wz_fi: 'finger-intensive', wz_sess_n: 'Session {n}',
+  wf_blimit: 'Limit bouldering', wf_proj: 'Projecting', wf_bpower: 'Power / dynamic', wf_bvol: 'Free bouldering (volume)', wf_b4x4: 'Endurance bouldering (4×4, circuits)',
+  wf_btech: 'Technique bouldering', wf_board: 'Board session', wf_hmax: 'Max hangs', wf_hmin: 'Min edge', wf_hrep: 'Repeaters 7/3', wf_hlong: 'Long hangs (base)',
+  wf_rvol: 'Endurance / volume (ARC)', wf_rpe: 'Power endurance intervals', wf_rproj: 'Rope projecting', wf_kpull: 'Strength: pulling', wf_kfull: 'Strength: full body',
+  wf_kpower: 'Strength: explosive', wf_anta: 'Antagonists & mobility',
+  wfd_blimit: 'Short boulders at your limit, few attempts, long rests. Builds max strength on the wall.',
+  wfd_proj: 'Work and send one or two hard projects. Needs rested fingers.',
+  wfd_bpower: 'Dynamic moves, jumps and long reaches with maximum effort.',
+  wfd_bvol: 'Lots of boulders below your limit: movement quality and volume.',
+  wfd_b4x4: '4×4 or circuits: several boulders in a row, short rests, pump.',
+  wfd_btech: 'Easy boulders with targeted technique drills, easy on the fingers.',
+  wfd_board: 'Hard, standardised problems on a system board. Very finger-intensive.',
+  wfd_hmax: 'Short hangs (7–10 s) with heavy added weight. The classic for max strength.',
+  wfd_hmin: 'Smallest edge you can hold for 10 s, no added weight.',
+  wfd_hrep: 'Hang 7 s, rest 3 s, 6 reps per set. Finger power endurance.',
+  wfd_hlong: 'Longer hangs with little load. A gentle start that builds tendons.',
+  wfd_rvol: 'Lots of easy routes or 20–30 min non-stop (ARC). Aerobic base.',
+  wfd_rpe: 'Routes near your onsight limit with short rests, or doubles.',
+  wfd_rproj: 'Work and send a route at your limit. Needs rested fingers.',
+  wfd_kpull: 'Heavy pull-ups with few reps, plus lock-offs and core.',
+  wfd_kfull: 'Pull, push, legs and core with moderate reps.',
+  wfd_kpower: 'Explosive pull-ups with few reps and full rests.',
+  wfd_anta: 'Pushing exercises, wrist extensors, shoulders and mobility. Helps prevent injuries.',
+  wz_exp: 'Training experience', wz_beg: 'Beginner', wz_mid: 'Intermediate', wz_adv: 'Advanced', wz_exp_hint: 'Sets the number of sets.',
+  wz_dur: 'Time per session', wz_dur_hint: 'Sets the number of exercises and the length of climbing sessions.',
+  wz_grip: 'Grip', wz_edge: 'Edge (mm)', wz_pull: 'Main pulling exercise',
+  wz_tests: 'Tests in week 1', wz_tests_hint: 'Test your hangboard max and strength max. Griffbuch uses them to work out the weights for the other weeks.',
+  wz_retest: 'Re-test in the deload week', wz_retest_hint: 'Shows your progress and gives the values for the next block.',
+  wz_auto: 'Increase weights automatically', wz_auto_hint: 'A little more load each week to suit the block goal, less in the deload week.',
+  wz_avail: 'On which days can you train?', wz_avail_hint: 'Used when arranging the week automatically.',
+  wi_beg_hang: 'For beginners (less than about 2 years of climbing) max hangs, min edge and board sessions are very demanding. Repeaters or long hangs with little load are recommended.',
+  wz_prop_hint: 'This is what a normal week looks like. After creating it you can change everything in the plan.',
+  wz_tests_info: 'Week 1: the first hangboard and the first strength session become tests.',
+  wz_retest_info: 'Last week (deload): re-test instead of training.',
+  wz_prog_info: 'Hangboard loads start at {start} % of your test and rise by {inc} points per week.',
+  wz_deload_info: 'Deload in the last week: about a third fewer sets and less load.',
+  wz_rm: 'Remove', wz_pool: 'Still to place', wz_pool_hint: 'Tap a session, then “Here” on a day.',
+  wz_pool_done: 'All sessions are placed. Tap a session to move it.',
+  wz_here: 'Here', wz_auto_dist: 'Arrange automatically', wz_reset: 'Reset', wz_unavail: 'no training',
+  wz_move: 'tap to move', wz_moving: 'pick a day',
+  wz_warn_title: 'Careful, {day}:', wz_ok: 'Place it anyway', wz_cancel: 'Cancel',
+  wz_issues: 'Notes on this week', wz_fine: 'All rest rules are met.',
+  wz_create: 'Create plan', wz_create_sure: 'Create despite the notes?', wz_unplaced: 'Place all sessions first.',
+  wz_overlap_fix: 'Change the start in step 1.', wz_done: 'Plan created',
+  wz_rules: 'Which rules apply?',
+  wz_rules_txt: 'Two finger-intensive sessions (hangboard, board, limit, projecting, power) are at least 48 h apart.|Heavy pulling (strength with pulling focus or explosive) also at least 48 h apart.|Projecting and limit bouldering need rested fingers: no finger-loading session the day before.|At most 3 training days in a row and at least one rest day per week. Antagonists do not count as training.|The week repeats: Sunday and the following Monday are neighbours.|These are proven rules of thumb from training practice, not fixed laws. Listen to your fingers.',
+  wi_ff: '{a} and {b} are both finger-intensive and less than 48 h apart.',
+  wi_ffsame: '{a} and {b} on the same day: two finger-intensive sessions. If you want that, do the hangboard first after warming up and keep it shorter.',
+  wi_pp: '{a} and {b}: heavy pulling needs about 48 h of rest.',
+  wi_fresh: '{a} needs rested fingers, but {b} is the day before.',
+  wi_streak: '{n} training days in a row. At most 3 are recommended.',
+  wi_norest: 'No rest day in the week. Plan at least one, better two.',
+  wi_avail: '{a} is on a day you said in step 4 you cannot train.',
+  wz_nextblock: 'Suggest next block', wz_test_hang: 'Hangboard test', wz_test_kraft: 'Strength test',
+  wn_hmax: 'After warming up. Hold for the hang time, 3 min rest between sets. Choose a load that leaves 2–3 s in reserve.',
+  wn_hmin: 'Smallest edge you can hold cleanly for 10 s. 3 min rest between sets.',
+  wn_hrep: 'Hang 7 s, rest 3 s, 6 reps. 3 min rest before the next set.',
+  wn_hlong: 'Low intensity, never to failure. 2 min rest between sets.',
+  wn_kmain: '2–3 min rest between sets, clean form.',
+  wn_kpower: 'Pull up explosively, lower slowly. 3 min rest.',
+  wn_lockoff: 'Hold 3–5 s per position (90° and 120°).',
+  wn_thang: 'Test: raise the added weight over 3 attempts to the load you can just hold for 10 s. Log it as a test.',
+  wn_tkraft: 'Test: raise the weight over 3, 2 and 1 reps to your maximum. Log it as a test; your 1RM is estimated from it.',
+  wn_hang_first: 'Same day as climbing: hangboard first after warming up, then climb.',
+  wn_kraft_after: 'Same day as climbing: strength training afterwards.',
+  wt_blimit: 'Warm up 20–30 min, building up close to your limit.\n3–5 boulders at your limit (short, 4–8 moves), 3–5 attempts each.\n3–4 min rest between attempts. Stop when quality drops.\nAbout {min} min in total.',
+  wt_proj: 'Start rested. Warm up 20–30 min.\n1–2 projects: work single moves, then link sections.\n3–5 min rest between attempts.\nAbout {min} min in total.',
+  wt_bpower: 'Warm up 20–30 min.\nDynamic boulders, long moves, jumps: 6–10 problems with full effort, 3–5 attempts each.\n3–5 min rest. Speed over volume.\nAbout {min} min in total.',
+  wt_bvol: 'Easy warm-up.\n20–40 boulders 2–4 grades below your limit, focus on clean movement and footwork.\nShort rests, no projecting.\nAbout {min} min in total.',
+  wt_b4x4: 'Warm up 20 min.\n4×4: 4 boulders 3–4 grades below your limit back to back, then 3–4 min rest, 4 rounds.\nOr circuits of 20–40 moves.\nAbout {min} min in total.',
+  wt_btech: 'Easy boulders with drills: quiet feet, hips to the wall, heel and toe hooks, opposition.\nRepeat each problem 2–3 times and get smoother.\nAbout {min} min in total.',
+  wt_board: 'Warm up 20–30 min, start easy on the board.\n4–6 problems near your board limit, at most 3–5 attempts each, 3 min rest.\nVery finger-intensive: better stop early.\nAbout {min} min in total.',
+  wt_rvol: 'Lots of routes well below your limit, calm and smooth.\nOr ARC: 20–30 min of easy non-stop climbing (light pump, never burn out), 2–3 rounds.\nAbout {min} min in total.',
+  wt_rpe: 'Warm up with 2–3 easy routes.\n4–6 routes near your onsight limit, rest about as long as the climb.\nOr doubles: 2–3 routes back to back, 3–4 rounds.\nAbout {min} min in total.',
+  wt_rproj: 'Start rested. Warm up with 2–3 routes.\nWork the project and its cruxes, then 2–3 redpoint attempts with 20–30 min rest.\nAbout {min} min in total.',
+  wt_mob: 'Mobility 10–15 min: hips (frog, deep lunge), shoulders, forearm stretches.'
+});

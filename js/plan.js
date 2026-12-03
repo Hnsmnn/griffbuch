@@ -235,6 +235,7 @@ function crumbLabel(pg) {
   if (pg.p === 'templates') return t('tp_title');
   if (pg.p === 'fromentry') return t('fe_title');
   if (pg.p === 'copyweek') return t('cw_crumb');
+  if (pg.p === 'wizard') return t('wz_title');
   return t('season');
 }
 
@@ -244,7 +245,7 @@ function renderPlan() {
   const last = state.planNav.length - 1;
   const crumbs = last > 0
     ? `<nav class="crumbtabs" aria-label="${esc(t('levels'))}">${state.planNav.map((p, i) => `${i ? '<span class="sep" aria-hidden="true">›</span>' : ''}<button type="button" data-act="crumb" data-n="${i}"${i === last ? ' aria-current="page"' : ''}>${esc(crumbLabel(p))}</button>`).join('')}</nav>` : '';
-  const pages = { season: seasonHTML, block: blockHTML, blockform: blockFormHTML, newsess: newSessHTML, session: sessionHTML, item: itemHTML, templates: templatesHTML, fromentry: fromEntryHTML, copyweek: copyWeekHTML };
+  const pages = { season: seasonHTML, block: blockHTML, blockform: blockFormHTML, newsess: newSessHTML, session: sessionHTML, item: itemHTML, templates: templatesHTML, fromentry: fromEntryHTML, copyweek: copyWeekHTML, wizard: wizardHTML };
   $('#v-plan').innerHTML = crumbs + (pages[pg.p] || seasonHTML)(pg);
   const rows = $('#pi-rows'); if (rows) numberRows(rows);
 }
@@ -284,7 +285,8 @@ function seasonHTML() {
   }
   return `<div class="card"><div class="row" style="justify-content:space-between"><h2>${esc(t('season'))}</h2>
       <div class="row"><button type="button" class="btn ghost small" data-act="templates">${esc(t('templates'))}</button><button type="button" class="btn small" data-act="newblock" data-start="${thisMon}">${esc(t('new_block'))}</button></div></div>
-      ${P.blocks.length ? '' : hintP(t('plan_intro'))}</div>
+      ${P.blocks.length ? '' : hintP(t('plan_intro'))}
+      <button type="button" class="btn" data-act="wizard">${esc(t('wz_btn'))}</button></div>
     <div class="weeklist">${rows}</div>`;
 }
 
@@ -344,6 +346,7 @@ function blockHTML(pg) {
     <p class="prefill">${esc(goalName(b))} · ${esc(dayDate(b.start))}–${esc(dayDate(addDays(blockEnd(b), -1)))} · ${b.weeks} ${esc(t('b_weeks'))}${b.deload ? ' · ' + esc(t('deload')) : ''}</p>
     <div class="row"><button type="button" class="btn ghost small" data-act="editblock">${esc(t('bv_edit'))}</button>
       <button type="button" class="btn ghost small" data-act="dupblock">${esc(t('bv_dup'))}</button>
+      ${b.gen ? `<button type="button" class="btn ghost small" data-act="wznextblock">${esc(t('wz_nextblock'))}</button>` : ''}
       <button type="button" class="btn danger small" data-act="delblock">${esc(t('bv_del'))}</button></div></div>`;
   const mark = i => (isAdjusted(b, i) ? ' ✎' : followsB(b, i) ? ' · B' : '');
   const chips = `<div class="chips">`

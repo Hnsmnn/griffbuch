@@ -175,7 +175,9 @@ function savePlan() {
 /* Session types: built-in ones by id (texts in I18N as ty_<id>) plus the user's own. fam decides how it is logged. */
 const BASE_TYPES = [
   { id: 'hang', fam: 'hang' }, { id: 'kraft', fam: 'kraft' }, { id: 'cfree', fam: 'climb' }, { id: 'cend', fam: 'climb' },
-  { id: 'cmax', fam: 'climb' }, { id: 'proj', fam: 'climb' }, { id: 'anta', fam: 'other' }, { id: 'test', fam: 'test' }, { id: 'rest', fam: 'rest' }
+  { id: 'cmax', fam: 'climb' }, { id: 'proj', fam: 'climb' },
+  { id: 'blimit', fam: 'climb' }, { id: 'bpower', fam: 'climb' }, { id: 'bvol', fam: 'climb' }, { id: 'b4x4', fam: 'climb' }, { id: 'btech', fam: 'climb' },
+  { id: 'board', fam: 'climb' }, { id: 'rvol', fam: 'climb' }, { id: 'rpe', fam: 'climb' }, { id: 'rproj', fam: 'climb' }, { id: 'anta', fam: 'other' }, { id: 'test', fam: 'test' }, { id: 'rest', fam: 'rest' }
 ];
 const allTypes = () => [...BASE_TYPES, ...P.types.map(x => ({ id: x.id, fam: 'other' }))];
 const typeName = id => {

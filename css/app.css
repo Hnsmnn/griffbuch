@@ -276,3 +276,16 @@ nav.tabs button[aria-current="page"] { color: var(--accent); }
 .bigchart .chart-tools { margin: 0; }
 .bigchart .chart-area { flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
 body.noscroll { overflow: hidden; }
+
+/* plan assistant */
+div.f { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wz-prog { display: flex; gap: 4px; }
+.wz-prog i { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
+.wz-prog i.on { background: var(--accent); }
+.banner.warn { background: var(--hang-soft); }
+.sess.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dayrow.unavail .dayhead > span { color: var(--muted); }
+.wz-issues { margin: 0; padding-left: 1.1rem; display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
+details.wz-rules summary { cursor: pointer; font-weight: 600; }
+details.wz-rules[open] summary { margin-bottom: 8px; }
+.wz-x { border: 0; background: transparent; color: var(--muted); font-size: 1.4rem; width: 2.4rem; height: 2.4rem; border-radius: 8px; cursor: pointer; }

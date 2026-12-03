@@ -77,6 +77,8 @@ const I18N = {
     /* plan */
     ty_hang: 'Hangboard', ty_kraft: 'Krafttraining', ty_cfree: 'Klettern frei', ty_cend: 'Klettern Ausdauer', ty_cmax: 'Klettern Maximal',
     ty_proj: 'Bouldern / Projektieren', ty_anta: 'Antagonisten / Mobility', ty_rest: 'Ruhetag',
+    ty_blimit: 'Limit-Bouldern', ty_bpower: 'Power-Bouldern', ty_bvol: 'Freies Bouldern / Volumen', ty_b4x4: 'Ausdauer-Bouldern (4×4)', ty_btech: 'Technik-Bouldern',
+    ty_board: 'Board-Session', ty_rvol: 'Seil: Ausdauer / Volumen', ty_rpe: 'Seil: Kraftausdauer', ty_rproj: 'Seil: Projektieren',
     g_endu: 'Ausdauer', g_pe: 'Kraftausdauer', g_max: 'Maximalkraft', g_power: 'Explosivkraft / Power', g_tech: 'Technik', g_base: 'Basis',
     g_recov: 'Erholung', g_perf: 'Leistung / Projekt', g_custom: 'Eigenes Ziel …',
     season: 'Saison', new_block: '+ Block', templates: 'Vorlagen', kw: 'KW {n}', free_week: 'frei – tippen für neuen Block',
@@ -206,6 +208,8 @@ const I18N = {
     test_hint: 'Developer version: data is kept apart from your normal app.',
     ty_hang: 'Hangboard', ty_kraft: 'Strength training', ty_cfree: 'Free climbing', ty_cend: 'Endurance climbing', ty_cmax: 'Max climbing',
     ty_proj: 'Bouldering / projecting', ty_anta: 'Antagonists / mobility', ty_rest: 'Rest day',
+    ty_blimit: 'Limit bouldering', ty_bpower: 'Power bouldering', ty_bvol: 'Free bouldering / volume', ty_b4x4: 'Endurance bouldering (4×4)', ty_btech: 'Technique bouldering',
+    ty_board: 'Board session', ty_rvol: 'Rope: endurance / volume', ty_rpe: 'Rope: power endurance', ty_rproj: 'Rope: projecting',
     g_endu: 'Endurance', g_pe: 'Power endurance', g_max: 'Max strength', g_power: 'Power', g_tech: 'Technique', g_base: 'Base',
     g_recov: 'Recovery', g_perf: 'Performance / project', g_custom: 'Custom goal …',
     season: 'Season', new_block: '+ Block', templates: 'Templates', kw: 'Wk {n}', free_week: 'free – tap to start a block',
