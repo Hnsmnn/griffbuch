@@ -2,8 +2,8 @@
 /* Startup. Runs after all other scripts are loaded. */
 if (IS_TEST) {
   $('#testbadge').hidden = false;
-  document.title = 'Griffbuch Dev';
-  $('meta[name="apple-mobile-web-app-title"]').setAttribute('content', 'Griffbuch Dev');
+  document.title = 'Edgework Dev';
+  $('meta[name="apple-mobile-web-app-title"]').setAttribute('content', 'Edgework Dev');
 }
 applyIcon();
 applyI18n();

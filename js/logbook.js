@@ -428,13 +428,13 @@ function showLastBackup() {
 }
 $('#x-save').addEventListener('click', async () => {
   if (!state.entries.length && !P.blocks.length) { toast(t('b_none')); return; }
-  const name = (IS_TEST ? 'griffbuch-test-backup-' : 'griffbuch-backup-') + todayStr() + '.json';
+  const name = (IS_TEST ? 'edgework-dev-backup-' : 'edgework-backup-') + todayStr() + '.json';
   const blob = new Blob([exportJSON()], { type: 'application/json' });
   const done = () => { try { localStorage.setItem(LAST_KEY, String(Date.now())); } catch (e) { } showLastBackup(); };
   try {
     const file = new File([blob], name, { type: 'application/json' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: 'Griffbuch' });
+      await navigator.share({ files: [file], title: 'Edgework' });
       done(); return;
     }
   } catch (e) { if (e && e.name === 'AbortError') return; }

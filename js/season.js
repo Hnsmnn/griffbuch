@@ -226,7 +226,7 @@ Object.assign(CHG, {
 /* ---------- texts ---------- */
 Object.assign(I18N.de, {
   sz_step: 'Schritt {n} von 3 · {name}', sz_btn: 'Saison planen', sz_title: 'Saison planen', sz_s1: 'Ziel', sz_s2: 'Phasen', sz_s3: 'Einstellungen',
-  sz_intro: 'Plane mehrere Blöcke am Stück auf ein Ziel hin: einen Kletterurlaub, einen Wettkampf oder dein Wintertraining. Griffbuch schlägt Phasen je nach verfügbarer Zeit vor, du passt sie an, und jede Phase wird ein fertiger Block.',
+  sz_intro: 'Plane mehrere Blöcke am Stück auf ein Ziel hin: einen Kletterurlaub, einen Wettkampf oder dein Wintertraining. Edgework schlägt Phasen je nach verfügbarer Zeit vor, du passt sie an, und jede Phase wird ein fertiger Block.',
   sz_kind: 'Worauf planst du hin?',
   sz_k_trip: 'Kletterurlaub / Felssaison', sz_kh_trip: 'Aufbau zum Urlaub hin mit Leistungsphase am Ende. Die letzte Woche ist Tapering: wenig Volumen, volle Erholung, damit du frisch ankommst.',
   sz_k_comp: 'Wettkampf', sz_kh_comp: 'Wie beim Urlaub, aber die Leistungsphase setzt auf kurze, harte, dynamische Boulder und Board. Tapering in der Woche vor dem Wettkampf.',
@@ -257,7 +257,7 @@ Object.assign(I18N.de, {
 });
 Object.assign(I18N.en, {
   sz_step: 'Step {n} of 3 · {name}', sz_btn: 'Plan a season', sz_title: 'Plan a season', sz_s1: 'Goal', sz_s2: 'Phases', sz_s3: 'Settings',
-  sz_intro: 'Plan several blocks in a row towards a goal: a climbing trip, a competition or your winter training. Griffbuch proposes phases for the time available, you adjust them, and each phase becomes a ready block.',
+  sz_intro: 'Plan several blocks in a row towards a goal: a climbing trip, a competition or your winter training. Edgework proposes phases for the time available, you adjust them, and each phase becomes a ready block.',
   sz_kind: 'What are you planning for?',
   sz_k_trip: 'Climbing trip / rock season', sz_kh_trip: 'Build-up towards the trip with a performance phase at the end. The last week is the taper: little volume, full recovery, so you arrive fresh.',
   sz_k_comp: 'Competition', sz_kh_comp: 'Like a trip, but the performance phase focuses on short, hard, dynamic boulders and board. Taper in the week before the competition.',

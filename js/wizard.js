@@ -1,5 +1,5 @@
 'use strict';
-/* Plan assistant ("Plan mit Griffbuch").
+/* Plan assistant ("Plan mit Edgework").
    Six steps build one block: 1 block type and dates, 2 sessions per week, 3 what each session is,
    4 details (experience, time, grip, tests, days), 5 the proposal, 6 placing the sessions on weekdays.
    Rest rules (the week repeats, so Sunday and Monday are neighbours): two finger-intensive sessions
@@ -557,7 +557,7 @@ Object.assign(CHG, {
 
 /* ---------- texts ---------- */
 Object.assign(I18N.de, {
-  wz_title: 'Plan mit Griffbuch', wz_btn: 'Plan mit Griffbuch erstellen',
+  wz_title: 'Plan mit Edgework', wz_btn: 'Plan mit Edgework erstellen',
   wz_sched: 'Wochenplanung', wz_sched_fix: 'Feste Wochentage', wz_sched_flex: 'Feste Abstände',
   wz_sched_fix_hint: 'Jede Einheit hat ihren Wochentag, z. B. Board immer am Montag.',
   wz_sched_flex_hint: 'Nur Reihenfolge und Abstände sind fest. Verschiebst du eine Einheit oder verpasst eine, rücken alle folgenden mit, und du entscheidest, ob du nachholst oder weitermachst.',
@@ -569,7 +569,7 @@ Object.assign(I18N.de, {
   wz_add_kraft: '+ Kraftübung', wz_add_hang: '+ Hangboard', wz_add_climb: '+ Beschreibung', wz_it_reset: 'Vorschlag wiederherstellen',
   wz_edit_hint: 'Alles hier ist anpassbar: Beschreibungen, Übungen, Sätze und Wiederholungen. Genau das kommt in den Plan.',
   wz_sets: 'Sätze', wz_auto_short: 'Gewicht automatisch',
-  wz_intro: 'Beantworte ein paar Fragen. Griffbuch schlägt dir daraus einen Block mit Einheiten, Übungen und Tests vor. Danach kannst du alles im Plan anpassen.',
+  wz_intro: 'Beantworte ein paar Fragen. Edgework schlägt dir daraus einen Block mit Einheiten, Übungen und Tests vor. Danach kannst du alles im Plan anpassen.',
   wz_step: 'Schritt {n} von 6 · {name}', wz_s1: 'Block', wz_s2: 'Umfang pro Woche', wz_s3: 'Einheiten', wz_s4: 'Umsetzung', wz_s5: 'Vorschlag', wz_s6: 'Woche verteilen',
   wz_next: 'Weiter', wz_prev: 'Zurück', wz_blk: 'Art des Blocks', wz_weeks_hint: 'empfohlen: {n}', wz_name: 'Name (optional)',
   wbd_base: 'Viel Volumen auf moderatem Niveau, Technik, Ganzkörperkraft. Guter Start in die Saison oder nach einer Pause.',
@@ -612,7 +612,7 @@ Object.assign(I18N.de, {
   wz_exp: 'Trainingserfahrung', wz_beg: 'Einsteiger', wz_mid: 'Fortgeschritten', wz_adv: 'Erfahren', wz_exp_hint: 'Bestimmt die Anzahl der Sätze.',
   wz_dur: 'Zeit pro Einheit', wz_dur_hint: 'Bestimmt die Anzahl der Übungen und die Länge der Klettereinheiten.',
   wz_grip: 'Griff', wz_edge: 'Leiste (mm)', wz_pull: 'Haupt-Zugübung',
-  wz_tests: 'Tests in Woche 1', wz_tests_hint: 'Hangboard-Maximum und Kraft-Maximum testen. Daraus berechnet Griffbuch die Gewichte für die restlichen Wochen.',
+  wz_tests: 'Tests in Woche 1', wz_tests_hint: 'Hangboard-Maximum und Kraft-Maximum testen. Daraus berechnet Edgework die Gewichte für die restlichen Wochen.',
   wz_retest: 'Re-Test in der Deload-Woche', wz_retest_hint: 'Zeigt deinen Fortschritt und liefert die Werte für den nächsten Block.',
   wz_auto: 'Gewichte automatisch steigern', wz_auto_hint: 'Pro Woche etwas mehr Last passend zum Blockziel, weniger in der Deload-Woche.',
   wz_avail: 'An welchen Tagen kannst du trainieren?', wz_avail_hint: 'Wird beim automatischen Verteilen beachtet.',
@@ -664,7 +664,7 @@ Object.assign(I18N.de, {
   wt_mob: 'Mobility 10–15 min: Hüfte (Frosch, tiefer Ausfallschritt), Schultern, Unterarme dehnen.'
 });
 Object.assign(I18N.en, {
-  wz_title: 'Plan with Griffbuch', wz_btn: 'Create a plan with Griffbuch',
+  wz_title: 'Plan with Edgework', wz_btn: 'Create a plan with Edgework',
   wz_sched: 'Weekly planning', wz_sched_fix: 'Fixed weekdays', wz_sched_flex: 'Fixed gaps',
   wz_sched_fix_hint: 'Each session has its weekday, e.g. board always on Monday.',
   wz_sched_flex_hint: 'Only order and gaps are fixed. If you move or miss a session, all following ones move along and you decide whether to catch up or go on.',
@@ -676,7 +676,7 @@ Object.assign(I18N.en, {
   wz_add_kraft: '+ Strength exercise', wz_add_hang: '+ Hangboard', wz_add_climb: '+ Description', wz_it_reset: 'Restore proposal',
   wz_edit_hint: 'Everything here can be changed: descriptions, exercises, sets and reps. Exactly this goes into the plan.',
   wz_sets: 'Sets', wz_auto_short: 'automatic weight',
-  wz_intro: 'Answer a few questions. Griffbuch then suggests a block with sessions, exercises and tests. You can change everything in the plan afterwards.',
+  wz_intro: 'Answer a few questions. Edgework then suggests a block with sessions, exercises and tests. You can change everything in the plan afterwards.',
   wz_step: 'Step {n} of 6 · {name}', wz_s1: 'Block', wz_s2: 'Weekly volume', wz_s3: 'Sessions', wz_s4: 'Details', wz_s5: 'Proposal', wz_s6: 'Arrange the week',
   wz_next: 'Next', wz_prev: 'Back', wz_blk: 'Type of block', wz_weeks_hint: 'recommended: {n}', wz_name: 'Name (optional)',
   wbd_base: 'Lots of volume at moderate level, technique, full-body strength. A good start to the season or after a break.',
@@ -719,7 +719,7 @@ Object.assign(I18N.en, {
   wz_exp: 'Training experience', wz_beg: 'Beginner', wz_mid: 'Intermediate', wz_adv: 'Advanced', wz_exp_hint: 'Sets the number of sets.',
   wz_dur: 'Time per session', wz_dur_hint: 'Sets the number of exercises and the length of climbing sessions.',
   wz_grip: 'Grip', wz_edge: 'Edge (mm)', wz_pull: 'Main pulling exercise',
-  wz_tests: 'Tests in week 1', wz_tests_hint: 'Test your hangboard max and strength max. Griffbuch uses them to work out the weights for the other weeks.',
+  wz_tests: 'Tests in week 1', wz_tests_hint: 'Test your hangboard max and strength max. Edgework uses them to work out the weights for the other weeks.',
   wz_retest: 'Re-test in the deload week', wz_retest_hint: 'Shows your progress and gives the values for the next block.',
   wz_auto: 'Increase weights automatically', wz_auto_hint: 'A little more load each week to suit the block goal, less in the deload week.',
   wz_avail: 'On which days can you train?', wz_avail_hint: 'Used when arranging the week automatically.',

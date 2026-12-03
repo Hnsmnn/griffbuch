@@ -1,7 +1,7 @@
 {
-  "name": "Griffbuch Dev",
-  "short_name": "GB Dev",
-  "description": "Entwickler-Version von Griffbuch",
+  "name": "Edgework Dev",
+  "short_name": "EW Dev",
+  "description": "Entwickler-Version von Edgework",
   "lang": "de",
   "id": "./",
   "start_url": "./",

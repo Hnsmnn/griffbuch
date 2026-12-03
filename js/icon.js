@@ -53,7 +53,7 @@ function iconPNG(size) {
 }
 let iconManifestURL = null;
 async function applyIcon() {
-  const name = IS_TEST ? 'Griffbuch Dev' : 'Griffbuch';
+  const name = IS_TEST ? 'Edgework Dev' : 'Edgework';
   $('meta[name="theme-color"]').setAttribute('content', ICON.color);
   $('link[rel="icon"]').setAttribute('href', iconURL(ICON.shape, ICON.color));
   const head = $('#appicon'); if (head) head.innerHTML = iconSVG(ICON.shape, ICON.color);
@@ -68,7 +68,7 @@ async function applyIcon() {
   $('link[rel="apple-touch-icon"]').setAttribute('href', p180);
   const here = new URL('./', location.href).href;
   const man = {
-    id: here, name, short_name: IS_TEST ? 'GB Dev' : name, description: 'Trainingslog für Hangboard und Krafttraining', lang: S.lang,
+    id: here, name, short_name: IS_TEST ? 'EW Dev' : name, description: 'Trainingslog für Hangboard und Krafttraining', lang: S.lang,
     start_url: here, scope: here, display: 'standalone', orientation: 'portrait', background_color: '#EDF1F0', theme_color: ICON.color,
     icons: [
       { src: p192, sizes: '192x192', type: 'image/png' }, { src: p512, sizes: '512x512', type: 'image/png' },
