@@ -297,3 +297,5 @@ details.wz-rules[open] summary { margin-bottom: 8px; }
 .sz-bar i { display: flex; align-items: center; justify-content: center; color: #fff; font: 600 0.75rem var(--font-body); font-style: normal; min-width: 0; }
 .sz-bar i.free { background: repeating-linear-gradient(45deg, var(--sunk), var(--sunk) 4px, var(--bg) 4px, var(--bg) 8px); }
 .pill.goal { background: var(--accent-soft); color: var(--accent); }
+.btn.fx-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; }
+.btn.fx-opt span { font-weight: 400; font-size: 0.86rem; opacity: .85; }

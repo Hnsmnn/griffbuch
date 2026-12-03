@@ -4,7 +4,7 @@
 // The real app and the test copy share one origin, so each cache name carries its scope
 // and a service worker only ever clears its own old caches.
 const SCOPE = self.registration.scope;
-const CACHE = 'griffbuch-v6@' + SCOPE;
+const CACHE = 'griffbuch-v7@' + SCOPE;
 const ASSETS = [
   './', './index.html', './css/app.css',
   './js/i18n.js', './js/core.js', './js/logbook.js', './js/plan.js', './js/wizard.js', './js/flex.js', './js/season.js', './js/app.js',

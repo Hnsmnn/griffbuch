@@ -617,8 +617,10 @@ function addEntryToPlan(pg) {
 }
 
 /* ---------- plan → logbook ---------- */
+/* Fixed gaps: a later session logged now counts for today. */
+const logDate = (b, w, s) => { const d = sessDate(b, w, s), today = todayStr(); return isFlex(b) && d > today ? today : d; };
 function logItem(b, w, s, plain) {
-  const date = sessDate(b, w, s), isTest = typeFam(s.type) === 'test';
+  const date = logDate(b, w, s), isTest = typeFam(s.type) === 'test';
   const it = plannedItem(plain, b, w).it;
   resetDates();
   if (it.kind === 'hang') {
@@ -638,7 +640,7 @@ function logItem(b, w, s, plain) {
   toast(t('prefilled_toast'));
 }
 function logSess(b, w, s) {
-  const date = sessDate(b, w, s);
+  const date = logDate(b, w, s);
   resetDates(); fillSessTypes();
   if ([...$('#ss-type').options].some(o => o.value === s.type)) $('#ss-type').value = s.type;
   $('#ss-desc').value = [s.note, ...s.items.filter(i => i.kind === 'climb').map(i => i.text)].filter(Boolean).join('\n');
@@ -657,6 +659,13 @@ function afterSaveLink(entry) {
     const date = dateKey(entry.ts), k = flexK(b, L.w, s);
     P.done.push({ date, sid: L.s, iid: L.i, entryId: entry.id });
     if (k === b.flex.next) flexMark(b, k, date);
+    else if (k > b.flex.next) {
+      /* A later session than planned: ask whether to pull it forward or swap it with the next one. */
+      savePlan();
+      state.planLink = null; renderPlanLink();
+      flexAsk(b, k, date, () => renderToday());
+      return;
+    }
   } else P.done.push({ date: L.date, sid: L.s, iid: L.i, entryId: entry.id });
   savePlan();
   state.planLink = null; renderPlanLink(); renderToday();
