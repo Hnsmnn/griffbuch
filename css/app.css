@@ -317,3 +317,9 @@ details.wz-rules[open] summary { margin-bottom: 8px; }
 .news-list { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
 .news-list li b { display: block; }
 .news-list li span { color: var(--muted); font-size: 0.92rem; }
+/* Timer counters while running: large enough to read from the board; the seconds keep their size. */
+.timer.running .sub { display: flex; justify-content: center; gap: 28px; color: var(--ink); margin-top: 4px; }
+.tm-cnt { display: flex; flex-direction: column; align-items: center; line-height: 1; }
+.tm-cnt .n { font-family: var(--font-display); font-weight: 600; font-size: clamp(2.2rem, 11vw, 3rem); color: var(--muted); }
+.tm-cnt .n b { color: var(--ink); font-weight: 700; }
+.tm-cnt small { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-top: 4px; }

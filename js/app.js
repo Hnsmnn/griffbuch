@@ -18,7 +18,7 @@ fillSessTypes();
 setAsc('boulder', 'rock');
 setAttempts(null);
 fillBw();
-idleDisplay();
+loadTimer(); idleDisplay();
 render();
 maybeShowNews();
 

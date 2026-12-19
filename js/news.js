@@ -4,6 +4,21 @@
    (all ids count as seen); the dev and the real app remember separately. */
 const NEWS = [
   {
+    id: 2, date: '2026-12-19',
+    de: [
+      ['Timer', 'Satz und Wiederholung sind während des Laufs groß zu sehen. Deine Einstellungen bleiben auch nach dem Schließen der App erhalten.'],
+      ['Board-Boulder', 'Unter Halle gibt es jetzt „Board“, mit Kilterboard, Moonboard und Tensionboard zur Auswahl. Bewertet wird wie am Fels.'],
+      ['Campusboard', 'Im Plan mit Edgework als eigene Einheit: mit Füßen, Leitern, Max Reach, Doubles und Kraftausdauer, passend zum Block.'],
+      ['Nachträglich eintragen', 'Bei festen Abständen kannst du Einheiten auch für vergangene Tage vorziehen oder tauschen. Die Abstände zählen dann ab diesem Tag.']
+    ],
+    en: [
+      ['Timer', 'Set and rep are shown large while it runs. Your settings stay after closing the app.'],
+      ['Board boulders', 'Under gym there is now “Board”, with Kilterboard, Moonboard and Tensionboard to pick. Graded like rock.'],
+      ['Campus board', 'A session of its own in Plan with Edgework: feet-on, ladders, max reach, doubles and power endurance, matched to the block.'],
+      ['Logging afterwards', 'With fixed gaps you can pull forward or swap sessions on past days too. The gaps then count from that day.']
+    ]
+  },
+  {
     id: 1, date: '2026-12-03',
     de: [
       ['Neuer Name: Edgework', 'Griffbuch heißt jetzt Edgework. Deine Daten bleiben, wie sie sind.'],

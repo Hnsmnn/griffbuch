@@ -61,8 +61,8 @@ function szFoci(sz, blk) {
   if (!rope) f.rope = [];
   if (sz.vol === 'low') {
     f.anta = [];
-    ['hang', 'kraft', 'board'].forEach(c => { f[c] = f[c].slice(0, 1); });
-    const order = ['kraft', 'board', rope ? 'boulder' : 'hang', main];
+    ['hang', 'kraft', 'board', 'campus'].forEach(c => { f[c] = f[c].slice(0, 1); });
+    const order = ['kraft', 'campus', 'board', rope ? 'boulder' : 'hang', main];
     while (wzTotal(f) > 4) { const c = order.find(x => f[x].length > (x === main ? 1 : 0)); if (!c) break; f[c].pop(); }
   } else if (sz.vol === 'high' && blk !== 'recov' && blk !== 'perf') f[main].push(rope ? 'rvol' : 'bvol');
   return f;

@@ -108,7 +108,8 @@ const SCALES = {
   uiaa: { ...ident(FR_UIAA), title: 'sc_uiaa' },
   yds: { ...ident(FR_YDS), title: 'sc_yds' }
 };
-const rockScale = kind => SCALES[S.scales[kind]] || SCALES[kind === 'boulder' ? 'font' : 'french'];
+/* Board boulders (Kilter, Moon, Tension) are graded like rock boulders. */
+const rockScale = kind => SCALES[S.scales[kind === 'board' ? 'boulder' : kind]] || SCALES[kind === 'route' ? 'french' : 'font'];
 const gymNumeric = kind => S.gym[kind] && S.gym[kind].on;
 
 /* The scale a category (kind + rock/gym) is shown in right now.
@@ -121,7 +122,7 @@ function catScale(kind, env) {
   }
   const sc = rockScale(kind);
   return {
-    numeric: false, title: env === 'gym' ? t('sc_gym_fallback', { scale: t(sc.title) }) : t(sc.title),
+    numeric: false, title: env === 'gym' && kind !== 'board' ? t('sc_gym_fallback', { scale: t(sc.title) }) : t(sc.title),
     value: e => (e.diff != null && e.gnum == null ? sc.fromDiff(e.diff) : null),
     label: v => sc.list[Math.round(v)] || '',
     options: sc.list.map((g, i) => ({ v: i, label: g })).filter((o, i, a) => a.findIndex(x => x.label === o.label) === i),
@@ -180,7 +181,7 @@ const BASE_TYPES = [
   { id: 'hang', fam: 'hang' }, { id: 'kraft', fam: 'kraft' }, { id: 'cfree', fam: 'climb' }, { id: 'cend', fam: 'climb' },
   { id: 'cmax', fam: 'climb' }, { id: 'proj', fam: 'climb' },
   { id: 'blimit', fam: 'climb' }, { id: 'bpower', fam: 'climb' }, { id: 'bvol', fam: 'climb' }, { id: 'b4x4', fam: 'climb' }, { id: 'btech', fam: 'climb' },
-  { id: 'board', fam: 'climb' }, { id: 'rvol', fam: 'climb' }, { id: 'rpe', fam: 'climb' }, { id: 'rproj', fam: 'climb' }, { id: 'anta', fam: 'other' }, { id: 'test', fam: 'test' }, { id: 'rest', fam: 'rest' }
+  { id: 'board', fam: 'climb' }, { id: 'campus', fam: 'climb' }, { id: 'rvol', fam: 'climb' }, { id: 'rpe', fam: 'climb' }, { id: 'rproj', fam: 'climb' }, { id: 'anta', fam: 'other' }, { id: 'test', fam: 'test' }, { id: 'rest', fam: 'rest' }
 ];
 const allTypes = () => [...BASE_TYPES, ...P.types.map(x => ({ id: x.id, fam: 'other' }))];
 const typeName = id => {

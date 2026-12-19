@@ -10,10 +10,11 @@
 const WZ_BLOCKS = ['base', 'endu', 'max', 'pe', 'power', 'perf', 'recov'];
 const WZ_WEEKS = { base: 6, endu: 6, max: 5, pe: 4, power: 4, perf: 3, recov: 1 };
 const WZ_NEXT = { base: 'max', endu: 'max', max: 'power', power: 'pe', pe: 'perf', perf: 'recov', recov: 'base' };
-const WZ_CATS = ['boulder', 'board', 'hang', 'rope', 'kraft', 'anta'];
+const WZ_CATS = ['boulder', 'board', 'campus', 'hang', 'rope', 'kraft', 'anta'];
 const WZ_OPTS = {
   boulder: ['blimit', 'proj', 'bpower', 'bvol', 'b4x4', 'btech'],
   board: ['board'],
+  campus: ['cbfeet', 'cbladder', 'cbmax', 'cbdouble', 'cbpe'],
   hang: ['hmax', 'hmin', 'hrep', 'hlong'],
   rope: ['rvol', 'rpe', 'rproj'],
   kraft: ['kpull', 'kfull', 'kpower'],
@@ -24,6 +25,8 @@ const WZ_F = {
   blimit: { type: 'blimit', fl: 2, fresh: true }, proj: { type: 'proj', fl: 2, fresh: true }, bpower: { type: 'bpower', fl: 2 },
   bvol: { type: 'bvol', fl: 1 }, b4x4: { type: 'b4x4', fl: 1 }, btech: { type: 'btech', fl: 0 },
   board: { type: 'board', fl: 2 },
+  cbfeet: { type: 'campus', fl: 1 }, cbladder: { type: 'campus', fl: 2 }, cbmax: { type: 'campus', fl: 2, fresh: true },
+  cbdouble: { type: 'campus', fl: 2, fresh: true }, cbpe: { type: 'campus', fl: 2 },
   hmax: { type: 'hang', fl: 2 }, hmin: { type: 'hang', fl: 2 }, hrep: { type: 'hang', fl: 2 }, hlong: { type: 'hang', fl: 1 },
   rvol: { type: 'rvol', fl: 0 }, rpe: { type: 'rpe', fl: 1 }, rproj: { type: 'rproj', fl: 2, fresh: true },
   kpull: { type: 'kraft', pl: 2 }, kfull: { type: 'kraft', pl: 1 }, kpower: { type: 'kraft', pl: 2 },
@@ -31,33 +34,33 @@ const WZ_F = {
 };
 /* Default week per block type; adding a session in a category takes the next default, else the first recommended. */
 const WZ_DEF = {
-  base: { boulder: ['bvol', 'btech'], board: [], hang: ['hlong'], rope: ['rvol'], kraft: ['kfull', 'kfull'], anta: ['anta'] },
-  endu: { boulder: ['b4x4'], board: [], hang: ['hrep'], rope: ['rvol', 'rpe'], kraft: ['kfull'], anta: ['anta'] },
-  max: { boulder: ['blimit', 'bvol'], board: ['board'], hang: ['hmax'], rope: [], kraft: ['kpull'], anta: ['anta'] },
-  pe: { boulder: ['b4x4', 'proj'], board: [], hang: ['hrep'], rope: ['rpe'], kraft: ['kfull'], anta: ['anta'] },
-  power: { boulder: ['bpower', 'bvol'], board: ['board'], hang: ['hmax'], rope: [], kraft: ['kpower'], anta: ['anta'] },
-  perf: { boulder: ['proj', 'blimit'], board: [], hang: ['hmax'], rope: [], kraft: ['kpull'], anta: ['anta'] },
-  recov: { boulder: ['btech'], board: [], hang: [], rope: ['rvol'], kraft: ['kfull'], anta: ['anta'] }
+  base: { boulder: ['bvol', 'btech'], board: [], campus: [], hang: ['hlong'], rope: ['rvol'], kraft: ['kfull', 'kfull'], anta: ['anta'] },
+  endu: { boulder: ['b4x4'], board: [], campus: [], hang: ['hrep'], rope: ['rvol', 'rpe'], kraft: ['kfull'], anta: ['anta'] },
+  max: { boulder: ['blimit', 'bvol'], board: ['board'], campus: [], hang: ['hmax'], rope: [], kraft: ['kpull'], anta: ['anta'] },
+  pe: { boulder: ['b4x4', 'proj'], board: [], campus: [], hang: ['hrep'], rope: ['rpe'], kraft: ['kfull'], anta: ['anta'] },
+  power: { boulder: ['bpower', 'bvol'], board: ['board'], campus: [], hang: ['hmax'], rope: [], kraft: ['kpower'], anta: ['anta'] },
+  perf: { boulder: ['proj', 'blimit'], board: [], campus: [], hang: ['hmax'], rope: [], kraft: ['kpull'], anta: ['anta'] },
+  recov: { boulder: ['btech'], board: [], campus: [], hang: [], rope: ['rvol'], kraft: ['kfull'], anta: ['anta'] }
 };
 /* Variants for rope climbers (used by the season planner): more routes, bouldering where it builds strength. */
 const WZ_DEF_ROPE = {
-  base: { boulder: ['bvol'], board: [], hang: ['hlong'], rope: ['rvol', 'rvol'], kraft: ['kfull'], anta: ['anta'] },
-  endu: { boulder: ['b4x4'], board: [], hang: ['hrep'], rope: ['rvol', 'rpe'], kraft: ['kfull'], anta: ['anta'] },
-  max: { boulder: ['blimit', 'bvol'], board: [], hang: ['hmax'], rope: ['rvol'], kraft: ['kpull'], anta: ['anta'] },
-  pe: { boulder: ['b4x4'], board: [], hang: ['hrep'], rope: ['rpe', 'rpe'], kraft: ['kfull'], anta: ['anta'] },
-  power: { boulder: ['bpower', 'blimit'], board: [], hang: ['hmax'], rope: ['rvol'], kraft: ['kpower'], anta: ['anta'] },
-  perf: { boulder: ['blimit'], board: [], hang: ['hmax'], rope: ['rproj', 'rpe'], kraft: ['kpull'], anta: ['anta'] },
-  recov: { boulder: ['btech'], board: [], hang: [], rope: ['rvol'], kraft: ['kfull'], anta: ['anta'] }
+  base: { boulder: ['bvol'], board: [], campus: [], hang: ['hlong'], rope: ['rvol', 'rvol'], kraft: ['kfull'], anta: ['anta'] },
+  endu: { boulder: ['b4x4'], board: [], campus: [], hang: ['hrep'], rope: ['rvol', 'rpe'], kraft: ['kfull'], anta: ['anta'] },
+  max: { boulder: ['blimit', 'bvol'], board: [], campus: [], hang: ['hmax'], rope: ['rvol'], kraft: ['kpull'], anta: ['anta'] },
+  pe: { boulder: ['b4x4'], board: [], campus: [], hang: ['hrep'], rope: ['rpe', 'rpe'], kraft: ['kfull'], anta: ['anta'] },
+  power: { boulder: ['bpower', 'blimit'], board: [], campus: [], hang: ['hmax'], rope: ['rvol'], kraft: ['kpower'], anta: ['anta'] },
+  perf: { boulder: ['blimit'], board: [], campus: [], hang: ['hmax'], rope: ['rproj', 'rpe'], kraft: ['kpull'], anta: ['anta'] },
+  recov: { boulder: ['btech'], board: [], campus: [], hang: [], rope: ['rvol'], kraft: ['kfull'], anta: ['anta'] }
 };
 /* Performance phase before a competition: hard, short, powerful bouldering. */
-const WZ_DEF_COMP = { boulder: ['blimit', 'bpower'], board: ['board'], hang: ['hmax'], rope: [], kraft: ['kpower'], anta: ['anta'] };
+const WZ_DEF_COMP = { boulder: ['blimit', 'bpower'], board: ['board'], campus: [], hang: ['hmax'], rope: [], kraft: ['kpower'], anta: ['anta'] };
 const WZ_REC = {
-  base: ['bvol', 'btech', 'b4x4', 'hlong', 'hrep', 'rvol', 'kfull', 'anta'],
+  base: ['bvol', 'btech', 'b4x4', 'cbfeet', 'hlong', 'hrep', 'rvol', 'kfull', 'anta'],
   endu: ['b4x4', 'bvol', 'hrep', 'hlong', 'rvol', 'rpe', 'kfull', 'anta'],
-  max: ['blimit', 'proj', 'board', 'hmax', 'hmin', 'rproj', 'kpull', 'anta'],
-  pe: ['b4x4', 'proj', 'board', 'hrep', 'rpe', 'kfull', 'anta'],
-  power: ['bpower', 'blimit', 'board', 'hmax', 'rproj', 'kpower', 'anta'],
-  perf: ['proj', 'blimit', 'bpower', 'board', 'hmax', 'rproj', 'rpe', 'kpull', 'anta'],
+  max: ['blimit', 'proj', 'board', 'cbmax', 'cbfeet', 'hmax', 'hmin', 'rproj', 'kpull', 'anta'],
+  pe: ['b4x4', 'proj', 'board', 'cbpe', 'hrep', 'rpe', 'kfull', 'anta'],
+  power: ['bpower', 'blimit', 'board', 'cbladder', 'cbmax', 'cbdouble', 'hmax', 'rproj', 'kpower', 'anta'],
+  perf: ['proj', 'blimit', 'bpower', 'board', 'cbladder', 'hmax', 'rproj', 'rpe', 'kpull', 'anta'],
   recov: ['btech', 'bvol', 'rvol', 'hlong', 'kfull', 'anta']
 };
 const WZ_SETS = { beg: -1, mid: 0, adv: 1 };
@@ -166,12 +169,13 @@ function wzItems(e, wz) {
   if (e.cat === 'anta') return wzAnta(wz);
   return [{ id: newId('i'), kind: 'climb', text: t('wt_' + e.f, { min: wz.opt.dur }) }];
 }
-const wzRank = e => ({ hang: 0, board: 1, boulder: 1, rope: 1, kraft: 2, anta: 3 }[e.cat]);
+const wzRank = e => ({ hang: 0, board: 1, campus: 1, boulder: 1, rope: 1, kraft: 2, anta: 3 }[e.cat]);
 function wzOrderNote(e, els) {
   const climbSameDay = els.some(x => x.day === e.day && ['boulder', 'board', 'rope'].includes(x.cat));
   if (!climbSameDay) return '';
   if (e.cat === 'hang') return t('wn_hang_first');
   if (e.cat === 'kraft') return t('wn_kraft_after');
+  if (e.cat === 'campus') return t('wn_campus_first');
   return '';
 }
 function wzSession(e, wz, test) {
@@ -329,10 +333,12 @@ function wzStep4(wz) {
   const seg = (k, vals, label) => `<div class="seg" role="group">${vals.map(v => `<button type="button" data-act="wzopt" data-k="${k}" data-v="${v}" aria-pressed="${String(o[k]) === String(v)}">${esc(label(v))}</button>`).join('')}</div>`;
   const hasHang = wz.foci.hang.length > 0, hasKraft = wz.foci.kraft.length > 0;
   const heavy = wz.foci.hang.some(f => f === 'hmax' || f === 'hmin') || wz.foci.board.length > 0;
+  const campusHard = wz.foci.campus.some(f => f !== 'cbfeet');
   const opts = (list, cur) => list.map(x => `<option value="${x.id}"${x.id === cur ? ' selected' : ''}>${esc(x[S.lang])}</option>`).join('');
   return `<div class="card">
       <div class="f"><span class="lbl">${esc(t('wz_exp'))}</span>${seg('exp', ['beg', 'mid', 'adv'], v => t('wz_' + v))}${hintP(t('wz_exp_hint'))}</div>
       ${o.exp === 'beg' && heavy ? `<div class="banner warn">${esc(t('wi_beg_hang'))}</div>` : ''}
+      ${o.exp === 'beg' && campusHard ? `<div class="banner warn">${esc(t('wi_beg_campus'))}</div>` : ''}
       <div class="f"><span class="lbl">${esc(t('wz_dur'))}</span>${seg('dur', [60, 90, 120], v => v + ' min')}${hintP(t('wz_dur_hint'))}</div>
     </div>
     ${hasHang ? `<div class="card"><h2>${esc(t('wcat_hang'))}</h2><div class="grid">
@@ -617,6 +623,20 @@ Object.assign(I18N.de, {
   wz_auto: 'Gewichte automatisch steigern', wz_auto_hint: 'Pro Woche etwas mehr Last passend zum Blockziel, weniger in der Deload-Woche.',
   wz_avail: 'An welchen Tagen kannst du trainieren?', wz_avail_hint: 'Wird beim automatischen Verteilen beachtet.',
   wi_beg_hang: 'Für Einsteiger (unter etwa 2 Jahren Klettern) sind Max Hangs, Min Edge und Board sehr belastend. Empfohlen sind Repeater oder Dauerhänge mit wenig Last.',
+  wcat_campus: 'Campusboard', wcath_campus: 'Explosive Kraft, für Fortgeschrittene',
+  wf_cbfeet: 'Campus mit Füßen', wf_cbladder: 'Leitern (1-2-3, 1-3-5)', wf_cbmax: 'Max Reach (1-4, 1-5)', wf_cbdouble: 'Doubles (beidhändig)', wf_cbpe: 'Campus-Kraftausdauer',
+  wfd_cbfeet: 'Füße auf dem Kickboard: Weitzüge und Leitern mit weniger Last. Einstieg ins Campusen, Koordination und Zugkraft.',
+  wfd_cbladder: 'Ohne Füße Sprosse für Sprosse oder mit Auslassen nach oben. Kontaktkraft und Explosivität.',
+  wfd_cbmax: 'Von der untersten Sprosse so weit wie möglich nach oben greifen. Maximale Schnellkraft, wenige Versuche.',
+  wfd_cbdouble: 'Beide Hände springen gleichzeitig. Sehr reaktiv und belastend, nur für Erfahrene.',
+  wfd_cbpe: 'Leitern auf und ab ohne Absetzen, 20–40 s pro Satz. Kraftausdauer mit Explosivität.',
+  wt_cbfeet: 'Aufwärmen 20–30 min, auch ein paar Boulder.\nFüße auf dem Kickboard: einarmige Weitzüge von der untersten Sprosse, je Arm 3 Sätze × 3.\nDann Leitern mit Füßen (1-2-3-4), 4–6 Durchgänge.\n2–3 min Pause. Etwa 20–30 min am Campusboard.',
+  wt_cbladder: 'Gründlich aufwärmen, bis nahe ans Limit bouldern.\nLeitern ohne Füße auf großen Sprossen: 1-2-3-4-5, dann mit Auslassen 1-3-5.\n5–8 Sätze, 3 min Pause, abwechselnd mit links und rechts beginnen.\nAufhören, sobald die Züge langsamer werden.',
+  wt_cbmax: 'Gründlich aufwärmen, 1–2 lockere Leitern.\nMax Reach: von Sprosse 1 so hoch wie möglich greifen (1-4, 1-5 …), kurz halten, matchen.\n3–5 Versuche pro Hand, 3–5 min Pause.\nNicht nach unten springen, kontrolliert abspringen.',
+  wt_cbdouble: 'Gründlich aufwärmen, 2 lockere Leitern.\nDoubles: beide Hände gleichzeitig eine Sprosse höher (1-2-3 …), erst nur aufwärts.\n4–6 Sätze, 3–5 min Pause.\nNur mit gesunden Fingern und Schultern, bei Schmerzen sofort aufhören.',
+  wt_cbpe: 'Aufwärmen 20 min, 1–2 lockere Leitern.\nLeitern auf und ab ohne Absetzen, 20–40 s pro Satz (z. B. 1-2-3-4-3-2-1 …).\n4–6 Sätze, 2–3 min Pause.\nSauber greifen: aufhören, wenn du Sprossen verfehlst.',
+  wn_campus_first: 'Am selben Tag wie Klettern: Campus direkt nach dem Aufwärmen, solange du frisch bist.',
+  wi_beg_campus: 'Campusen ohne Füße ist für Einsteiger zu belastend. Empfohlen erst nach etwa 2 Jahren regelmäßigem Training und ohne Finger- oder Schulterprobleme. Starte mit „Campus mit Füßen“.',
   wz_prop_hint: 'So sieht eine normale Woche aus. Nach dem Erstellen kannst du alles im Plan ändern.',
   wz_tests_info: 'Woche 1: Die erste Hangboard- und die erste Kraft-Einheit werden zum Test.',
   wz_retest_info: 'Letzte Woche (Deload): Re-Test statt Training.',
@@ -724,6 +744,20 @@ Object.assign(I18N.en, {
   wz_auto: 'Increase weights automatically', wz_auto_hint: 'A little more load each week to suit the block goal, less in the deload week.',
   wz_avail: 'On which days can you train?', wz_avail_hint: 'Used when arranging the week automatically.',
   wi_beg_hang: 'For beginners (less than about 2 years of climbing) max hangs, min edge and board sessions are very demanding. Repeaters or long hangs with little load are recommended.',
+  wcat_campus: 'Campus board', wcath_campus: 'Explosive strength, for advanced climbers',
+  wf_cbfeet: 'Feet-on campus', wf_cbladder: 'Ladders (1-2-3, 1-3-5)', wf_cbmax: 'Max reach (1-4, 1-5)', wf_cbdouble: 'Doubles (both hands)', wf_cbpe: 'Campus power endurance',
+  wfd_cbfeet: 'Feet on the kickboard: long moves and ladders with less load. The way into campusing, coordination and pulling power.',
+  wfd_cbladder: 'Feet off, rung by rung or skipping rungs on the way up. Contact strength and explosiveness.',
+  wfd_cbmax: 'From the lowest rung reach as high as you can. Maximum power, few attempts.',
+  wfd_cbdouble: 'Both hands jump at once. Very reactive and demanding, for experienced climbers only.',
+  wfd_cbpe: 'Ladders up and down without stopping, 20–40 s per set. Power endurance with explosiveness.',
+  wt_cbfeet: 'Warm up 20–30 min, including a few boulders.\nFeet on the kickboard: one-arm long moves from the lowest rung, 3 sets × 3 per arm.\nThen feet-on ladders (1-2-3-4), 4–6 rounds.\n2–3 min rest. About 20–30 min on the campus board.',
+  wt_cbladder: 'Warm up thoroughly, bouldering close to your limit.\nFeet-off ladders on large rungs: 1-2-3-4-5, then skipping 1-3-5.\n5–8 sets, 3 min rest, alternate the starting hand.\nStop as soon as the moves slow down.',
+  wt_cbmax: 'Warm up thoroughly, 1–2 easy ladders.\nMax reach: from rung 1 reach as high as you can (1-4, 1-5 …), hold briefly, match.\n3–5 attempts per hand, 3–5 min rest.\nDo not jump down, drop off under control.',
+  wt_cbdouble: 'Warm up thoroughly, 2 easy ladders.\nDoubles: both hands one rung higher at once (1-2-3 …), upwards only at first.\n4–6 sets, 3–5 min rest.\nOnly with healthy fingers and shoulders, stop at once if anything hurts.',
+  wt_cbpe: 'Warm up 20 min, 1–2 easy ladders.\nLadders up and down without stopping, 20–40 s per set (e.g. 1-2-3-4-3-2-1 …).\n4–6 sets, 2–3 min rest.\nGrip cleanly: stop when you start missing rungs.',
+  wn_campus_first: 'On the same day as climbing: campus right after the warm-up, while you are fresh.',
+  wi_beg_campus: 'Feet-off campusing is too demanding for beginners. It is recommended only after about 2 years of regular training and without finger or shoulder problems. Start with feet-on campus.',
   wz_prop_hint: 'This is what a normal week looks like. After creating it you can change everything in the plan.',
   wz_tests_info: 'Week 1: the first hangboard and the first strength session become tests.',
   wz_retest_info: 'Last week (deload): re-test instead of training.',

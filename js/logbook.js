@@ -206,28 +206,45 @@ function buildGradeSelect(pick) {
   let want = null;
   const src = pick || lastAscent(asc.kind, asc.env);
   if (src) want = sc.value(src);
-  if (want == null) want = sc.numeric ? Math.round((S.gym[asc.kind].min + S.gym[asc.kind].max) / 2) : sc.value({ diff: (asc.kind === 'boulder' ? FONT : FR).indexOf(asc.kind === 'boulder' ? '6A' : '6a') });
+  if (want == null) want = sc.numeric ? Math.round((S.gym[asc.kind].min + S.gym[asc.kind].max) / 2) : sc.value({ diff: (asc.kind === 'route' ? FR : FONT).indexOf(asc.kind === 'route' ? '6a' : '6A') });
   $('#a-grade').innerHTML = sc.options.map(o => `<option value="${o.v}"${o.v === want ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
   $('#a-scale').textContent = sc.title;
 }
+/* Board boulders: only under gym; the place field names the board instead of the gym, with the common ones as chips. */
+const BOARDS = ['Kilterboard', 'Moonboard', 'Tensionboard'];
+function renderBoardChips() {
+  const box = $('#a-boards'); box.hidden = asc.kind !== 'board';
+  const cur = $('#a-area').value.trim().toLowerCase();
+  box.innerHTML = BOARDS.map(n => `<button type="button" class="chip" data-board="${esc(n)}" aria-pressed="${n.toLowerCase() === cur}">${esc(n)}</button>`).join('');
+}
 function setAsc(kind, env, pick) {
+  if (kind === 'board' && env !== 'gym') kind = 'boulder';
   asc.kind = kind; asc.env = env;
+  const board = kind === 'board';
   $$('[data-ak]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ak === kind));
+  $('[data-ak="board"]').hidden = env !== 'gym';
   $$('[data-env]').forEach(b => b.setAttribute('aria-pressed', b.dataset.env === env));
-  $('#a-area-l').dataset.i = env === 'gym' ? 'gymname' : 'area';
+  $('#a-area-l').dataset.i = board ? 'boardname' : env === 'gym' ? 'gymname' : 'area';
   $('#a-area-l').textContent = t($('#a-area-l').dataset.i);
-  $('#a-area').dataset.iph = env === 'gym' ? 'ph_gym' : 'ph_area';
+  $('#a-area').dataset.iph = board ? 'ph_board' : env === 'gym' ? 'ph_gym' : 'ph_area';
   $('#a-area').placeholder = t($('#a-area').dataset.iph);
   buildGradeSelect(pick);
   fillAreaList();
+  renderBoardChips();
 }
 function ascPlaceDefault() {
   const last = lastAscent(asc.kind, asc.env);
   if (last && last.area) return last.area;
+  if (asc.kind === 'board') return BOARDS[0];
   return asc.env === 'gym' ? (S.gym[asc.kind].name || '') : '';
 }
-$$('[data-ak]').forEach(b => b.addEventListener('click', () => { setAsc(b.dataset.ak, asc.env); $('#a-area').value = ascPlaceDefault(); dirty.ascent = true; }));
-$$('[data-env]').forEach(b => b.addEventListener('click', () => { setAsc(asc.kind, b.dataset.env); $('#a-area').value = ascPlaceDefault(); dirty.ascent = true; }));
+$('#a-boards').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-board]'); if (!b) return;
+  $('#a-area').value = b.dataset.board; renderBoardChips(); dirty.ascent = true;
+});
+$('#a-area').addEventListener('input', renderBoardChips);
+$$('[data-ak]').forEach(b => b.addEventListener('click', () => { setAsc(b.dataset.ak, asc.env); $('#a-area').value = ascPlaceDefault(); renderBoardChips(); dirty.ascent = true; }));
+$$('[data-env]').forEach(b => b.addEventListener('click', () => { setAsc(asc.kind, b.dataset.env); $('#a-area').value = ascPlaceDefault(); renderBoardChips(); dirty.ascent = true; }));
 $('#f-asc').addEventListener('input', () => { dirty.ascent = true; });
 
 /* Flash and attempts stay consistent: flash = 1 attempt, 2+ attempts = no flash. */
@@ -241,13 +258,15 @@ $('#a-minus').addEventListener('click', () => { if (asc.att == null) return; set
 $('#a-flash').addEventListener('change', () => { setAttempts($('#a-flash').checked ? 1 : null); });
 
 function fillAreaList() {
-  const areas = [...new Set(sorted().filter(e => e.type === 'ascent' && e.env === asc.env && e.area).map(e => e.area))];
-  if (asc.env === 'gym') ['boulder', 'route'].forEach(k => { const n = S.gym[k].name; if (n && !areas.includes(n)) areas.push(n); });
+  const board = asc.kind === 'board';
+  const areas = [...new Set(sorted().filter(e => e.type === 'ascent' && e.env === asc.env && (e.kind === 'board') === board && e.area).map(e => e.area))];
+  if (board) BOARDS.forEach(n => { if (!areas.includes(n)) areas.push(n); });
+  else if (asc.env === 'gym') ['boulder', 'route'].forEach(k => { const n = S.gym[k].name; if (n && !areas.includes(n)) areas.push(n); });
   $('#arealist').innerHTML = areas.map(a => `<option value="${esc(a)}"></option>`).join('');
 }
 function applyAscent(e, withName) {
   setAsc(e.kind, e.env || 'rock', e);
-  $('#a-area').value = e.area || '';
+  $('#a-area').value = e.area || ''; renderBoardChips();
   if (withName) $('#a-name').value = e.name || '';
 }
 $('#f-asc').addEventListener('submit', async ev => {
@@ -261,7 +280,7 @@ $('#f-asc').addEventListener('submit', async ev => {
     flash: $('#a-flash').checked, name: $('#a-name').value.trim(), area: $('#a-area').value.trim(), note: $('#a-note').value.trim()
   };
   if (sc.numeric) { entry.gnum = v; entry.gym = 'g1'; entry.grade = String(v); }
-  else { entry.diff = sc.toDiff(v); entry.grade = (asc.kind === 'boulder' ? FONT : FR)[entry.diff]; }
+  else { entry.diff = sc.toDiff(v); entry.grade = (asc.kind === 'route' ? FR : FONT)[entry.diff]; }
   if (asc.att != null) entry.attempts = asc.att;
   if (await saveEntry(entry, err)) {
     $('#a-name').value = ''; $('#a-note').value = ''; setAttempts(null); $('#a-prefill').textContent = '';
@@ -348,7 +367,7 @@ function describe(e) {
     const g = gradeText(e);
     return {
       t: `${e.name || t(e.kind)} · ${g}${e.flash ? ' · ' + t('flash') : ''}`,
-      d: [t(e.kind) + ' ' + g, t(e.env === 'gym' ? 'gym' : 'rock'), e.flash ? t('flash') : (e.attempts ? attStr(e.attempts) : ''), e.area].filter(Boolean).join(' · ')
+      d: [t(e.kind) + ' ' + g, e.kind === 'board' ? '' : t(e.env === 'gym' ? 'gym' : 'rock'), e.flash ? t('flash') : (e.attempts ? attStr(e.attempts) : ''), e.area].filter(Boolean).join(' · ')
     };
   }
   const tag = e.test ? t('test_tag') + ' · ' : '';
@@ -1141,7 +1160,7 @@ function pyramidSVG(sc, list) {
   const minW = W > 340 ? ` style="min-width:${W}px"` : '';
   return `<div class="tbl"><svg class="chart" viewBox="0 0 ${W} ${H}"${minW} role="img" aria-label="${esc(t('pyramid'))}">${s}</svg></div>`;
 }
-const ASC_CATS = [['boulder', 'rock'], ['boulder', 'gym'], ['route', 'rock'], ['route', 'gym']];
+const ASC_CATS = [['boulder', 'rock'], ['boulder', 'gym'], ['board', 'gym'], ['route', 'rock'], ['route', 'gym']];
 function renderAscentProg() {
   const card = $('#prog-card');
   const all = sorted().filter(e => e.type === 'ascent');
@@ -1190,7 +1209,7 @@ function renderAscentProg() {
        <div class="row" style="flex-wrap:nowrap">${stepper('ptsWeeks', S.lvl.ptsWeeks)}<span style="flex:1;min-width:0">${esc(t('lvl_weeks'))}</span></div>
        ${hintP(t('pts_hint', { f: fmt(sc.numeric ? 1.5 : 1.25, 2) }))}` : '';
 
-  const catChips = ASC_CATS.filter(([k, e]) => counts[k + '|' + e]).map(([k, e]) => `<button type="button" class="chip" data-acat="${k}|${e}" aria-pressed="${k + '|' + e === cat}">${esc(t(k))} · ${esc(t(e))} <small>${counts[k + '|' + e]}</small></button>`).join('');
+  const catChips = ASC_CATS.filter(([k, e]) => counts[k + '|' + e]).map(([k, e]) => `<button type="button" class="chip" data-acat="${k}|${e}" aria-pressed="${k + '|' + e === cat}">${esc(t(k))}${k === 'board' ? '' : ' · ' + esc(t(e))} <small>${counts[k + '|' + e]}</small></button>`).join('');
   let chart;
   if (!sel.length) chart = emptyBox(t('no_metric_t'), t('no_metric'));
   else if (!drawn.length) chart = emptyBox(t('no_data_t'), t('no_flash_yet'));
@@ -1256,11 +1275,27 @@ $$('#tm-presets .chip').forEach(b => b.addEventListener('click', () => {
   const p = PRESETS[b.dataset.p];
   $('#t-hang').value = p.hang; $('#t-rest').value = p.rest; $('#t-reps').value = p.reps; $('#t-sets').value = p.sets; $('#t-setrest').value = p.setrest;
   $$('#tm-presets .chip').forEach(x => x.setAttribute('aria-pressed', x === b));
-  idleDisplay();
+  idleDisplay(); saveTimer();
 }));
 ['#t-hang', '#t-rest', '#t-reps', '#t-sets', '#t-setrest', '#t-prep'].forEach(id => $(id).addEventListener('input', () => {
-  $$('#tm-presets .chip').forEach(x => x.setAttribute('aria-pressed', 'false')); idleDisplay();
+  $$('#tm-presets .chip').forEach(x => x.setAttribute('aria-pressed', 'false')); idleDisplay(); saveTimer();
 }));
+/* The timer settings survive closing the app: saved on every change, restored at start. */
+const TM_KEY = NS + '.timer';
+const TM_FIELDS = ['hang', 'rest', 'reps', 'sets', 'setrest', 'prep'];
+function saveTimer() {
+  const c = tcfg(), p = $('#tm-presets .chip[aria-pressed="true"]');
+  try { localStorage.setItem(TM_KEY, JSON.stringify({ ...c, preset: p ? p.dataset.p : null })); } catch (e) { }
+}
+function loadTimer() {
+  let s = null; try { s = JSON.parse(localStorage.getItem(TM_KEY) || 'null'); } catch (e) { }
+  if (!s) return;
+  TM_FIELDS.forEach(k => { if (Number.isFinite(s[k])) $('#t-' + k).value = s[k]; });
+  $$('#tm-presets .chip').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.p === s.preset)));
+}
+/* Set and rep counters while it runs: big enough to read from the hangboard. */
+const tmCounts = (s, S, r, R) => `<span class="tm-cnt"><span class="n"><b>${s}</b>/${S}</span><small>${esc(t('m_sets'))}</small></span>`
+  + `<span class="tm-cnt"><span class="n"><b>${r}</b>/${R}</span><small>${esc(t('reps_short'))}</small></span>`;
 
 const T = { phases: [], idx: 0, end: 0, left: 0, iv: null, paused: false, lastBeep: null, cfg: null, done: false };
 let actx = null, wake = null;
@@ -1285,7 +1320,7 @@ function buildPhases(c) {
 function idleDisplay() {
   if (T.iv || T.done) return;
   const c = tcfg();
-  $('#tm').dataset.phase = 'idle'; $('#tm-phase').textContent = t('tm_ready');
+  $('#tm').classList.remove('running'); $('#tm').dataset.phase = 'idle'; $('#tm-phase').textContent = t('tm_ready');
   $('#tm-big').textContent = c.hang;
   $('#tm-sub').textContent = t('tm_sub_idle', { s: c.sets, r: c.reps });
   $('#tm-bar').style.width = '0';
@@ -1303,7 +1338,7 @@ const totalDur = () => T.phases.reduce((a, p) => a + p.d, 0);
 function startPhaseLabels() {
   const p = T.phases[T.idx];
   $('#tm').dataset.phase = p.k; $('#tm-phase').textContent = t(PHASE_KEY[p.k]);
-  $('#tm-sub').textContent = t('tm_sub', { s: p.s, S: T.cfg.sets, r: p.r, R: T.cfg.reps });
+  $('#tm').classList.add('running'); $('#tm-sub').innerHTML = tmCounts(p.s, T.cfg.sets, p.r, T.cfg.reps);
 }
 function startPhase() {
   T.end = performance.now() + T.phases[T.idx].d * 1000; T.lastBeep = null;
@@ -1330,7 +1365,7 @@ function tick() {
 async function requestWake() { try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) { wake = null; } }
 function releaseWake() { try { wake && wake.release(); } catch (e) { } wake = null; }
 function finishLabels() {
-  $('#tm').dataset.phase = 'done'; $('#tm-phase').textContent = t('tm_done'); $('#tm-big').textContent = '✓';
+  $('#tm').classList.remove('running'); $('#tm').dataset.phase = 'done'; $('#tm-phase').textContent = t('tm_done'); $('#tm-big').textContent = '✓';
   $('#tm-sub').textContent = t('tm_donesub', { s: T.cfg.sets, r: T.cfg.reps }); $('#tm-bar').style.width = '100%';
 }
 function finish() {
@@ -1342,7 +1377,7 @@ $('#tm-start').addEventListener('click', () => {
   try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume && actx.resume(); } catch (e) { actx = null; }
   if (T.iv && !T.paused) { T.paused = true; T.left = T.end - performance.now(); $('#tm-start').textContent = t('tm_resume'); releaseWake(); return; }
   if (T.iv && T.paused) { T.paused = false; T.end = performance.now() + T.left; $('#tm-start').textContent = t('tm_pause'); requestWake(); return; }
-  T.cfg = tcfg(); T.phases = buildPhases(T.cfg); T.idx = 0; T.paused = false; T.done = false;
+  saveTimer(); T.cfg = tcfg(); T.phases = buildPhases(T.cfg); T.idx = 0; T.paused = false; T.done = false;
   $('#tm-log').hidden = true; $('#tm-stop').hidden = false; $('#tm-start').textContent = t('tm_pause');
   startPhase(); requestWake();
   T.iv = setInterval(tick, 100); tick();

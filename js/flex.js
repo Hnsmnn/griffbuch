@@ -96,21 +96,43 @@ function flexDo(b, k, date, how) {
   if (how === 'pull') { flexContinue(b, k, date); flexMark(b, k, date); }
   else if (how === 'swap') { const c = F.next; flexSwap(b, c, k); if (flexMark(b, c, date)) F.log[c].swap = k; }
 }
-/* Asks how to fit in a later session done today (ticked, or logged from the logbook); then() runs after any choice. */
+/* The earliest day a session can still be done on: the day of the last done or skipped one (or the block start). */
+function flexMinDate(b) {
+  const F = b.flex, L = F.next > 0 ? F.log[F.next - 1] : null;
+  return L && L.date > b.start ? L.date : b.start;
+}
+/* Asks how to fit in a later session (ticked in the plan, or logged from the logbook); then() runs after any choice.
+   The day may lie in the past (logged afterwards): the gaps then count from that day. Ticked in the plan (no date),
+   the dialog asks for the day, today by default. */
 function flexAsk(b, k, date, then) {
   const F = b.flex, cur = flexAt(b, F.next), a = flexAt(b, k);
   if (!cur || !a) return;
-  const n = k - F.next, curL = sessLabel(cur.s), aL = sessLabel(a.s);
+  const n = k - F.next, curL = sessLabel(cur.s), aL = sessLabel(a.s), today = todayStr(), lo = flexMinDate(b);
+  const pick = !date;
+  let day = date || today;
+  if (day < lo) day = lo;
+  if (day > today && pick) day = today;
   const dlg = document.createElement('div');
   dlg.className = 'modal'; dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-modal', 'true'); dlg.setAttribute('aria-labelledby', 'fx-ask-t');
-  dlg.innerHTML = `<div class="modal-box"><h2 id="fx-ask-t">${esc(t('fx_ask_t', { s: aL }))}</h2>
+  const body = () => {
+    const isToday = day === today, on = isToday ? t('fx_w_today') : t('fx_w_on', { date: flexWd(day) }), from = isToday ? t('fx_w_today') : flexWd(day);
+    return `<h2 id="fx-ask-t">${esc(isToday ? t('fx_ask_t', { s: aL }) : t('fx_ask_tp', { s: aL, date: flexWd(day) }))}</h2>
     <p>${esc(t('fx_ask_p', { s: aL, date: flexWd(flexDate(b, k)), cur: curL, cdate: flexWd(flexDue(b)) }))}</p>
-    <button type="button" class="btn fx-opt" data-fx="pull"><b>${esc(t('fx_pull'))}</b><span>${esc(t(n === 1 ? 'fx_pull_1' : 'fx_pull_n', { s: aL, cur: curL, n }))}</span></button>
-    <button type="button" class="btn ghost fx-opt" data-fx="swap"><b>${esc(t('fx_swap', { cur: curL }))}</b><span>${esc(t('fx_swap_d', { s: aL, cur: curL, date: flexWd(flexDate(b, k)) }))}</span></button>
-    <div class="row"><button type="button" class="btn ghost small" data-fx="no">${esc(t(then ? 'fx_keep' : 'wz_cancel'))}</button></div></div>`;
+    ${pick ? `<label class="f"><span>${esc(t('fx_ask_day'))}</span><input type="date" class="fx-day" min="${lo}" max="${today}" value="${day}"></label>` : ''}
+    <button type="button" class="btn fx-opt" data-fx="pull"><b>${esc(isToday ? t('fx_pull') : t('fx_pull_d', { date: flexWd(day) }))}</b><span>${esc(t(n === 1 ? 'fx_pull_1' : 'fx_pull_n', { s: aL, cur: curL, n, on, from }))}</span></button>
+    <button type="button" class="btn ghost fx-opt" data-fx="swap"><b>${esc(t('fx_swap', { cur: curL }))}</b><span>${esc(t('fx_swap_d', { s: aL, cur: curL, date: flexWd(flexDate(b, k)), on, from }))}</span></button>
+    <div class="row"><button type="button" class="btn ghost small" data-fx="no">${esc(t(then ? 'fx_keep' : 'wz_cancel'))}</button></div>`;
+  };
+  dlg.innerHTML = `<div class="modal-box">${body()}</div>`;
+  dlg.addEventListener('change', e => {
+    if (!e.target.classList.contains('fx-day') || !e.target.value) return;
+    day = e.target.value < lo ? lo : e.target.value > today ? today : e.target.value;
+    dlg.querySelector('.modal-box').innerHTML = body();
+    dlg.querySelector('.fx-day').focus();
+  });
   const close = how => {
     dlg.remove(); document.removeEventListener('keydown', key);
-    if (how !== 'no') { flexDo(b, k, date, how); toast(t('fx_done')); }
+    if (how !== 'no') { flexDo(b, k, day, how); toast(t('fx_done')); }
     savePlan(); render();
     if (then) then();
   };
@@ -139,7 +161,7 @@ function flexToggle(b, w, s) {
   const k = flexK(b, w, s), today = todayStr(), due = flexDue(b);
   if (k < 0) return;
   if (k === b.flex.next) flexMark(b, k, due < today ? due : today);
-  else if (k > b.flex.next) { flexAsk(b, k, today); return; }
+  else if (k > b.flex.next) { flexAsk(b, k, null); return; }
   else if (!flexUnmark(b, k)) { toast(t('fx_order')); return; }
   savePlan();
 }
@@ -232,14 +254,14 @@ Object.assign(I18N.de, {
   fx_finished: 'Alle Einheiten dieses Blocks sind erledigt.', fx_banner_empty: 'Lege in Muster A Einheiten an. Ihre Tage legen Reihenfolge und Abstände fest.',
   fx_tpl_hint: 'Feste Abstände: Die Tage hier legen nur Reihenfolge und Abstände fest, nicht die Wochentage.',
   fx_missed: 'Verpasst: {s}, geplant am {date}', fx_cont: 'Wie geht es weiter?', fx_catchup: 'nachholen',
-  fx_today: 'Ab heute so weitermachen', fx_missed_hint: 'Wählst du eine spätere Einheit, gelten die dazwischen als übersprungen. Alle folgenden Einheiten rücken entsprechend nach.',
+  fx_today: 'Ab heute so weitermachen', fx_missed_hint: 'Wählst du eine spätere Einheit, gelten die dazwischen als übersprungen. Alle folgenden Einheiten rücken entsprechend nach. Schon gemacht, aber nicht eingetragen? Hake die Einheit im Plan ab oder trage sie mit dem richtigen Datum ein, das geht auch mit späteren Einheiten.',
   fx_done: 'Plan angepasst', fx_order: 'Zurücknehmen geht nur bei der zuletzt erledigten oder übersprungenen Einheit.',
   fx_skip: 'Nächste Einheit überspringen', fx_skip_s: '{s} überspringen', fx_skipped: 'Übersprungen, alles danach rückt vor.',
   fx_other: 'Heute etwas anderes machen', fx_other_hint: 'Du kannst auch eine spätere Einheit abhaken oder eintragen. Dann fragt Edgework, ob sie vorgezogen oder getauscht wird.',
   fx_rest_today: 'Heute ist Ruhetag. Als Nächstes: {s} am {date}',
-  fx_ask_t: '{s} heute machen?', fx_ask_p: '{s} war für {date} geplant, als Nächstes steht {cur} ({cdate}) an.',
-  fx_pull: 'Auf heute vorziehen', fx_pull_1: '{cur} fällt weg. Alles nach {s} rückt nach vorne.', fx_pull_n: 'Die {n} Einheiten dazwischen fallen weg (ab {cur}). Alles nach {s} rückt nach vorne.',
-  fx_swap: 'Mit {cur} tauschen', fx_swap_d: '{s} kommt heute an die Stelle von {cur}, und {cur} rückt auf den Platz von {s} ({date}). Sonst ändert sich nichts.',
+  fx_ask_t: '{s} heute machen?', fx_ask_tp: '{s} am {date} gemacht?', fx_ask_day: 'Gemacht am', fx_w_today: 'heute', fx_w_on: 'am {date}', fx_ask_p: '{s} war für {date} geplant, als Nächstes steht {cur} ({cdate}) an.',
+  fx_pull: 'Auf heute vorziehen', fx_pull_d: 'Auf {date} vorziehen', fx_pull_1: '{cur} fällt weg. Alles nach {s} rückt nach vorne, die Abstände zählen ab {from}', fx_pull_n: 'Die {n} Einheiten dazwischen fallen weg (ab {cur}). Alles nach {s} rückt nach vorne, die Abstände zählen ab {from}',
+  fx_swap: 'Mit {cur} tauschen', fx_swap_d: '{s} kommt {on} an die Stelle von {cur}, und {cur} rückt auf den Platz von {s}. Die folgenden Abstände zählen ab {from}',
   fx_keep: 'Nur eintragen, Plan nicht ändern',
   fx_st_done: 'erledigt', fx_st_skip: 'übersprungen', fx_st_missed: 'verpasst', fx_st_next: 'als Nächstes',
   fx_gap0: 'nächste am selben Tag', fx_gap1: 'nächste am Folgetag', fx_gapn: 'nächste nach {n} Tagen',
@@ -253,14 +275,14 @@ Object.assign(I18N.en, {
   fx_finished: 'All sessions of this block are done.', fx_banner_empty: 'Add sessions in template A. Their days set order and gaps.',
   fx_tpl_hint: 'Fixed gaps: the days here only set order and gaps, not the weekdays.',
   fx_missed: 'Missed: {s}, planned for {date}', fx_cont: 'How do you want to go on?', fx_catchup: 'catch up',
-  fx_today: 'Continue from today', fx_missed_hint: 'If you pick a later session, the ones in between count as skipped. All following sessions move accordingly.',
+  fx_today: 'Continue from today', fx_missed_hint: 'If you pick a later session, the ones in between count as skipped. All following sessions move accordingly. Already done but not logged? Tick the session in the plan or log it with the right date, later sessions included.',
   fx_done: 'Plan updated', fx_order: 'Only the last done or skipped session can be unticked.',
   fx_skip: 'Skip next session', fx_skip_s: 'Skip {s}', fx_skipped: 'Skipped, everything after moves forward.',
   fx_other: 'Do something else today', fx_other_hint: 'You can also tick or log a later session. Edgework then asks whether to pull it forward or swap it.',
   fx_rest_today: 'Rest day today. Next: {s} on {date}',
-  fx_ask_t: 'Do {s} today?', fx_ask_p: '{s} was planned for {date}, next up is {cur} ({cdate}).',
-  fx_pull: 'Pull forward to today', fx_pull_1: '{cur} is dropped. Everything after {s} moves forward.', fx_pull_n: 'The {n} sessions in between are dropped (from {cur}). Everything after {s} moves forward.',
-  fx_swap: 'Swap with {cur}', fx_swap_d: '{s} takes the place of {cur} today, and {cur} moves to the place of {s} ({date}). Nothing else changes.',
+  fx_ask_t: 'Do {s} today?', fx_ask_tp: 'Did {s} on {date}?', fx_ask_day: 'Done on', fx_w_today: 'today', fx_w_on: 'on {date}', fx_ask_p: '{s} was planned for {date}, next up is {cur} ({cdate}).',
+  fx_pull: 'Pull forward to today', fx_pull_d: 'Pull forward to {date}', fx_pull_1: '{cur} is dropped. Everything after {s} moves forward, the gaps count from {from}', fx_pull_n: 'The {n} sessions in between are dropped (from {cur}). Everything after {s} moves forward, the gaps count from {from}',
+  fx_swap: 'Swap with {cur}', fx_swap_d: '{s} takes the place of {cur} {on}, and {cur} moves to the place of {s}. The following gaps count from {from}',
   fx_keep: 'Just log it, keep the plan',
   fx_st_done: 'done', fx_st_skip: 'skipped', fx_st_missed: 'missed', fx_st_next: 'next',
   fx_gap0: 'next on the same day', fx_gap1: 'next on the following day', fx_gapn: 'next after {n} days',
