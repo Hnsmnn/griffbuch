@@ -299,6 +299,9 @@ details.wz-rules[open] summary { margin-bottom: 8px; }
 .pill.goal { background: var(--accent-soft); color: var(--accent); }
 .btn.fx-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; }
 .btn.fx-opt span { font-weight: 400; font-size: 0.86rem; opacity: .85; }
+.fb-rpe { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fb-rpe .btn.fx-opt { width: 100%; }
+.fb-rpe .btn.fx-opt[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
 /* app icon */
 .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .appicon { width: 44px; height: 44px; flex: none; }

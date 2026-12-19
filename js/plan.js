@@ -104,14 +104,14 @@ const isAuto = it => !!(it.auto && it.auto.on && (it.kind === 'hang' || it.kind 
    max-hang style entries (1 rep, 7–13 s) of the six weeks before, assuming they were done at ~90 %. */
 function hangBaseline(it, edge, day) {
   const arm = armOf(it);
-  const match = e => e.type === 'hang' && e.grip === it.grip && armOf(e) === arm && e.bw && dateKey(e.ts) <= day;
-  const test = sorted().find(e => match(e) && e.test && hangTestTotal(e).edge === edge);
+  const match = e => e.type === 'hang' && e.grip === it.grip && armOf(e) === arm && (e.bw || isLift(e)) && dateKey(e.ts) <= day;
+  const test = sorted().find(e => match(e) && isMaxTest(e) && hangTestTotal(e).edge === edge);
   if (test) return { total: hangTestTotal(test).total, bw: test.bw, date: test.ts, est: false };
   const from = addDays(day, -42);
   let best = null;
   sorted().filter(e => match(e) && !e.test && dateKey(e.ts) >= from && e.reps === 1 && e.hang >= 7 && e.hang <= 13).forEach(e => {
     const ls = loadsOf(e);
-    edgesOf(e).forEach((ed, i) => { if (ed === edge && (!best || e.bw + ls[i] > best.total)) best = { total: e.bw + ls[i], bw: e.bw, date: e.ts }; });
+    edgesOf(e).forEach((ed, i) => { const tot = bwPart(e) + ls[i]; if (ed === edge && (!best || tot > best.total)) best = { total: tot, bw: e.bw, date: e.ts }; });
   });
   return best ? { ...best, total: best.total / 0.9, est: true } : null;
 }
@@ -127,9 +127,12 @@ function kraftBaseline(it, day) {
 }
 /* The concrete exercise for week w of block b (template items stay as they are). */
 function plannedItem(it, b, w) {
+  if (it.etest && !isTplW(w)) return etestPlanned(it, b, w);
   if (!isAuto(it) || isTplW(w)) return { it, auto: false };
   const day = addDays(b.start, w * cyc(b)), deload = isDeload(b, w);
-  const pct = deload ? it.auto.start - 10 : it.auto.start + w * it.auto.inc;
+  /* Feedback (effort, finger pain, missed weeks) shifts the intensity by whole steps. */
+  const adj = deload ? { steps: 0 } : fbAdj(it, b, w);
+  const pct = (deload ? it.auto.start - 10 : it.auto.start + w * it.auto.inc) + adj.steps * (it.auto.inc || 2.5);
   const x = clone(it);
   let missing = false, est = false, base = null;
   if (it.kind === 'hang') {
@@ -138,7 +141,7 @@ function plannedItem(it, b, w) {
       const bl = hangBaseline(it, edge, day);
       if (!bl) { missing = true; return 0; }
       base = base || bl; est = est || bl.est;
-      return round05(bl.total * pct / 100 - (S.bw || bl.bw));
+      return round05(bl.total * pct / 100 - (isLift(it) ? 0 : S.bw || bl.bw));
     });
     if (deload) { const n = Math.max(1, Math.round(ed.length * 2 / 3)); x.edges = ed.slice(0, n); x.loads = x.loads.slice(0, n); }
     x.edges = x.edges || ed; x.sets = x.edges.length;
@@ -152,10 +155,31 @@ function plannedItem(it, b, w) {
     }
     if (deload) x.sets = x.sets.slice(0, Math.max(1, Math.round(it.sets.length * 2 / 3)));
   }
-  return { it: x, auto: true, pct, missing, est, base, deload };
+  return { it: x, auto: true, pct, missing, est, base, deload, adj };
+}
+/* Endurance test: repeaters 7/3 to failure. The load is ~60 % of the max (same grip and edge); a retest in the same
+   block takes the load of the first one, so the reps can be compared. */
+function etestPlanned(it, b, w) {
+  const day = addDays(b.start, w * cyc(b)), edge = edgesOf(it)[0], x = clone(it);
+  const prev = sorted().find(e => isETest(e) && e.grip === it.grip && armOf(e) === armOf(it) && edgesOf(e)[0] === edge && dateKey(e.ts) >= b.start && dateKey(e.ts) < day);
+  let missing = false, same = false;
+  if (prev) { x.loads = [loadsOf(prev)[0]]; same = true; }
+  else {
+    const bl = hangBaseline(it, edge, day);
+    if (bl) x.loads = [round05(bl.total * 0.6 - (isLift(it) ? 0 : S.bw || bl.bw))]; else { missing = true; x.loads = [0]; }
+  }
+  x.edges = [edge]; x.sets = 1; x.reps = null;
+  return { it: x, auto: false, etest: true, missing, same };
 }
 /* One summary line for an exercise as planned in week w. */
 function itemLine(it, b, w) {
+  if (it.etest) {
+    const head = `${t('etest_tag')} · ${gripLabel(it)} · ${fmt(edgesOf(it)[0], 1)} mm`;
+    if (isTplW(w)) return { t: head, d: t('etest_plan') };
+    const p = etestPlanned(it, b, w);
+    const load = isLift(it) ? fmt(p.it.loads[0]) + ' kg' : signed(p.it.loads[0]) + ' kg';
+    return { t: head, d: `${t('etest_plan')} · ${p.missing ? t('etest_noload') : load + (p.same ? ' · ' + t('etest_same') : ' · 60 %')}` };
+  }
   if (!isAuto(it)) return itemSummary(it);
   if (isTplW(w)) {
     const rule = t('auto_rule', { start: fmt(it.auto.start, 1), inc: fmt(it.auto.inc, 1) });
@@ -164,7 +188,8 @@ function itemLine(it, b, w) {
   }
   const p = plannedItem(it, b, w), x = itemSummary(p.it);
   if (p.missing) return { t: x.t, d: t('auto_missing') };
-  return { t: x.t, d: `${x.d} · ${fmt(p.pct, 1)} %${p.est ? ' (' + t('auto_est') + ')' : ''}${p.deload ? ' · ' + t('deload') : ''}` };
+  const adj = p.adj && p.adj.steps ? ' · ' + t('fb_adj', { v: (p.adj.steps > 0 ? '+' : '−') + fmt(Math.abs(p.adj.steps * (it.auto.inc || 2.5)), 1) }) : '';
+  return { t: x.t, d: `${x.d} · ${fmt(p.pct, 1)} %${p.est ? ' (' + t('auto_est') + ')' : ''}${p.deload ? ' · ' + t('deload') : ''}${adj}` };
 }
 function autoSectionHTML(it, b) {
   const on = isAuto(it);
@@ -174,7 +199,7 @@ function autoSectionHTML(it, b) {
   let base;
   if (it.kind === 'hang') {
     const edge = edgesOf(it)[0], bl = hangBaseline(it, edge, today);
-    base = bl ? `${t(bl.est ? 'auto_base_est' : 'auto_base_test', { date: shortDate(bl.date) })}: ${fmt(bl.total)} kg (${fmt(bl.total / bl.bw * 100, 0)} ${t('pctbw')})`
+    base = bl ? `${t(bl.est ? 'auto_base_est' : 'auto_base_test', { date: shortDate(bl.date) })}: ${fmt(bl.total)} kg${bl.bw ? ` (${fmt(bl.total / bl.bw * 100, 0)} ${t('pctbw')})` : ''}`
       : t('auto_missing_hang', { what: `${gripLabel(it)} · ${fmt(edge, 1)} mm` });
   } else {
     const bl = kraftBaseline(it, today);
@@ -183,7 +208,7 @@ function autoSectionHTML(it, b) {
   }
   const weeks = Array.from({ length: b.weeks }, (_, w) => {
     const p = plannedItem(it, b, w);
-    const v = p.missing ? '–' : it.kind === 'hang' ? signed(p.it.loads[0]) + ' kg' : (p.it.sets[0] ? signed(p.it.sets[0].kg) + ' kg' : '–');
+    const v = p.missing ? '–' : it.kind === 'hang' ? (isLift(it) ? fmt(p.it.loads[0]) : signed(p.it.loads[0])) + ' kg' : (p.it.sets[0] ? signed(p.it.sets[0].kg) + ' kg' : '–');
     return `W${w + 1}${p.deload ? ' D' : ''}: ${v}`;
   }).join(' · ');
   return html + `<div class="grid">
@@ -241,6 +266,8 @@ function crumbLabel(pg) {
   if (pg.p === 'copyweek') return t('cw_crumb');
   if (pg.p === 'wizard') return t(pg.wz && pg.wz.replace ? 'wz_title_redo' : 'wz_title');
   if (pg.p === 'szplan') return t('sz_title');
+  if (pg.p === 'review') return t('rv_btn');
+  if (pg.p === 'ownsave') return t('own_btn');
   return t('season');
 }
 
@@ -250,7 +277,7 @@ function renderPlan() {
   const last = state.planNav.length - 1;
   const crumbs = last > 0
     ? `<nav class="crumbtabs" aria-label="${esc(t('levels'))}">${state.planNav.map((p, i) => `${i ? '<span class="sep" aria-hidden="true">›</span>' : ''}<button type="button" data-act="crumb" data-n="${i}"${i === last ? ' aria-current="page"' : ''}>${esc(crumbLabel(p))}</button>`).join('')}</nav>` : '';
-  const pages = { season: seasonHTML, block: blockHTML, blockform: blockFormHTML, newsess: newSessHTML, session: sessionHTML, item: itemHTML, templates: templatesHTML, fromentry: fromEntryHTML, copyweek: copyWeekHTML, wizard: wizardHTML, szplan: szplanHTML };
+  const pages = { season: seasonHTML, block: blockHTML, blockform: blockFormHTML, newsess: newSessHTML, session: sessionHTML, item: itemHTML, templates: templatesHTML, fromentry: fromEntryHTML, copyweek: copyWeekHTML, wizard: wizardHTML, szplan: szplanHTML, review: reviewHTML, ownsave: ownSaveHTML };
   $('#v-plan').innerHTML = crumbs + (pages[pg.p] || seasonHTML)(pg);
   const rows = $('#pi-rows'); if (rows) numberRows(rows);
 }
@@ -290,7 +317,7 @@ function seasonHTML() {
   }
   return `<div class="card"><div class="row" style="justify-content:space-between"><h2>${esc(t('season'))}</h2>
       <div class="row"><button type="button" class="btn ghost small" data-act="templates">${esc(t('templates'))}</button><button type="button" class="btn small" data-act="newblock" data-start="${thisMon}">${esc(t('new_block'))}</button></div></div>
-      ${P.blocks.length ? '' : hintP(t('plan_intro'))}
+      ${reviewPromptHTML()}      ${P.blocks.length ? '' : hintP(t('plan_intro'))}
       <div class="row"><button type="button" class="btn" data-act="wizard">${esc(t('wz_btn'))}</button><button type="button" class="btn ghost" data-act="szplan">${esc(t('sz_btn'))}</button></div></div>
     <div class="weeklist">${rows}</div>`;
 }
@@ -348,7 +375,7 @@ function saveBlock(pg) {
 function sessRowHTML(b, w, s) {
   const fam = typeFam(s.type), date = isTplW(w) ? null : sessDate(b, w, s), done = !!date && isDone(date, s.id);
   const attrs = `data-b="${b.id}" data-w="${w}" data-s="${s.id}"`;
-  const sub = [s.name ? typeName(s.type) : '', fam === 'rest' ? '' : itemsText(s.items)].filter(Boolean).join(' · ');
+  const sub = [s.name ? typeName(s.type) : '', fam === 'rest' ? '' : itemsText(s.items), done && isRepl(date, s.id) ? t('mt_repl_pill') : ''].filter(Boolean).join(' · ');
   const chk = date && countable(s) ? `<button type="button" class="chk" data-act="toggledone" ${attrs} aria-pressed="${done}" aria-label="${esc(t('se_done'))}">✓</button>` : '<span></span>';
   return `<div class="sess${done ? ' isdone' : ''}"><span class="bar8" style="background:${TYPE_COLOR[fam]}"></span>
     <button type="button" class="open" data-act="opensess" ${attrs}><span class="st">${esc(sessLabel(s))}</span><span class="sd">${esc(sub)}</span></button>${chk}</div>`;
@@ -362,7 +389,9 @@ function blockHTML(pg) {
     <div class="row"><button type="button" class="btn ghost small" data-act="editblock">${esc(t('bv_edit'))}</button>
       <button type="button" class="btn ghost small" data-act="dupblock">${esc(t('bv_dup'))}</button>
       ${b.gen ? `<button type="button" class="btn ghost small" data-act="wznextblock">${esc(t('wz_nextblock'))}</button><button type="button" class="btn ghost small" data-act="wzredo">${esc(t('wz_redo'))}</button>` : ''}
-      <button type="button" class="btn danger small" data-act="delblock">${esc(t('bv_del'))}</button></div></div>`;
+      ${reviewOpen(b) ? `<button type="button" class="btn ghost small" data-act="review" data-b="${b.id}">${esc(t('rv_btn'))}</button>` : ''}
+      ${b.maint && b.maint.on === false ? `<button type="button" class="btn ghost small" data-act="mton" data-b="${b.id}">${esc(t('mt_on'))}</button>` : ''}
+      <button type="button" class="btn danger small" data-act="delblock">${esc(t('bv_del'))}</button></div>${adjustedBannerHTML(b)}</div>`;
   const mark = i => (isAdjusted(b, i) ? ' ✎' : followsB(b, i) ? ' · B' : '');
   const chips = `<div class="chips">`
     + `<button type="button" class="chip" data-act="pickweek" data-w="tpl" aria-pressed="${w === 'tpl'}">${esc(t('bv_tplA'))}</button>`
@@ -383,7 +412,7 @@ function blockHTML(pg) {
   }
   if (flex) {
     banner = flexBannerHTML(b) + (isTplW(w) ? `<div class="banner">${esc(t('fx_tpl_hint'))}</div>` : '') + banner;
-    if (!isTplW(w)) return `${head}${chips}${banner}<div class="card">${flexWeekHTML(b, w)}</div>`;
+    if (!isTplW(w)) return `${head}${chips}${banner}${maintCardHTML(b, w)}<div class="card">${flexWeekHTML(b, w)}</div>${fbLoadLineHTML()}`;
   }
   const sessions = weekSessions(b, w), editable = !!editableSessions(b, w);
   let days = '';
@@ -394,7 +423,7 @@ function blockHTML(pg) {
       ${editable ? `<button type="button" class="add" data-act="addsess" data-d="${d}">${esc(t('add_session'))}</button>` : ''}</div>
       ${list.map(s => sessRowHTML(b, w, s)).join('')}</div>`;
   }
-  return `${head}${chips}${banner}<div class="card">${days}</div>`;
+  return `${head}${chips}${banner}${maintCardHTML(b, w)}<div class="card">${days}</div>${isTplW(w) ? '' : fbLoadLineHTML()}`;
 }
 
 /* ---------- new session ---------- */
@@ -459,8 +488,9 @@ function sessionHTML(pg) {
   const actions = `<div class="row">
     ${date && (fam === 'climb' || fam === 'other') ? `<button type="button" class="btn small" data-act="logsess" ${attrs}>${esc(t('se_log_sess'))}</button>` : ''}
     <button type="button" class="btn ghost small" data-act="savetpl">${esc(t('se_tpl'))}</button>
+    ${fam !== 'rest' && fam !== 'test' ? `<button type="button" class="btn ghost small" data-act="ownsave">${esc(t('own_btn'))}</button>` : ''}
     ${editable ? `<button type="button" class="btn danger small" data-act="delsess">${esc(t('se_del'))}</button>` : ''}</div>`;
-  return `<div class="card">${head}${doneRow}</div>
+  return `<div class="card">${head}${doneRow}${fbHint(b, s)}</div>
     ${fam === 'rest' ? '' : `<div class="card"><h2>${esc(t('se_items'))}</h2>${items}${adders}</div>`}
     <div class="card">${actions}</div>`;
 }
@@ -573,7 +603,7 @@ function templatesHTML() {
     ? `<div class="items">${P.templates.map(x => `<div class="item"><span><span class="st">${esc(x.name)}</span><span class="sd">${esc(typeName(x.type))} · ${esc(itemsText(x.items))}</span></span>
         <button type="button" class="btn danger small" data-act="deltpl" data-t="${x.id}">${esc(t('del'))}</button></div>`).join('')}</div>`
     : hintP(t('ns_no_tpl'));
-  return `<div class="card"><h2>${esc(t('tp_title'))}</h2>${hintP(t('tp_used'))}${list}</div>`;
+  return `<div class="card"><h2>${esc(t('tp_title'))}</h2>${hintP(t('tp_used'))}${list}</div>${ownListHTML()}`;
 }
 
 /* ---------- logbook entry → plan ---------- */
@@ -667,6 +697,7 @@ function afterSaveLink(entry) {
       return;
     }
   } else P.done.push({ date: L.date, sid: L.s, iid: L.i, entryId: entry.id });
+  if (s && (!isFlex(b) || flexK(b, L.w, s) < b.flex.next)) setTimeout(() => fbAsk(b, L.w, s, isFlex(b) ? dateKey(entry.ts) : L.date, entry.rpe), 0);
   savePlan();
   state.planLink = null; renderPlanLink(); renderToday();
   toast(t('linked_done'));
@@ -687,20 +718,21 @@ function todaySessHTML(b, w, s) {
   return `<div class="sess${done ? ' isdone' : ''}"><span class="bar8" style="background:${TYPE_COLOR[fam]}"></span>
       <button type="button" class="open" data-act="opensess" ${attrs}><span class="st">${esc(sessLabel(s))}</span><span class="sd">${esc(s.name ? typeName(s.type) : itemsText(s.items))}</span></button>
       <button type="button" class="chk" data-act="toggledone" ${attrs} aria-pressed="${done}" aria-label="${esc(t('se_done'))}">✓</button></div>
-    ${items ? `<div>${items}</div>` : ''}${logBtn}`;
+    ${items ? `<div>${items}</div>` : ''}${fbHint(b, s)}${logBtn}`;
 }
 function renderToday() {
   const box = $('#today'), day = todayStr(), fb = flexActive(day);
-  if (fb) { const html = flexTodayHTML(fb); box.hidden = !html; box.innerHTML = html; return; }
+  const extra = coachTodayHTML();
+  if (fb) { const html = flexTodayHTML(fb); box.hidden = !html && !extra; box.innerHTML = (extra ? `<div class="card">${extra}</div>` : '') + html; return; }
   let b = blockAt(day);
   if (isFlex(b)) b = null;
   const w = b ? weekOf(b, day) : 0;
   const list = b ? weekSessions(b, w).filter(s => s.day === dayIdx(day)) : [];
-  if (!list.length) { box.hidden = true; box.innerHTML = ''; return; }
+  if (!list.length) { box.hidden = !extra; box.innerHTML = extra ? `<div class="card"><h2>${esc(t('today_title'))}</h2>${extra}</div>` : ''; return; }
   box.hidden = false;
   box.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2>${esc(t('today_title'))}</h2>
       <span class="prefill">${esc(b.name)} · ${esc(t('week_n', { w: w + 1, n: b.weeks }))}${isDeload(b, w) ? ` <span class="pill">${esc(t(b.goal === 'perf' ? 'sz_taper_pill' : 'deload'))}</span>` : ''}</span></div>
-    ${list.map(s => todaySessHTML(b, w, s)).join('')}</div>`;
+    ${list.map(s => todaySessHTML(b, w, s)).join('')}${extra}</div>`;
 }
 
 /* ---------- progress: plan adherence ---------- */
@@ -781,6 +813,9 @@ const ACTS = {
   toggledone(el) {
     const c = ctxOf(el); if (!c.s) return;
     if (isFlex(c.b)) flexToggle(c.b, c.w, c.s); else toggleDone(sessDate(c.b, c.w, c.s), c.s.id);
+    /* Just ticked (not unticked): ask how it went. */
+    const k = isFlex(c.b) ? flexK(c.b, c.w, c.s) : -1, d = sessDate(c.b, c.w, c.s);
+    if (isFlex(c.b) ? k < c.b.flex.next && (c.b.flex.log[k] || {}).st === 'done' : isDone(d, c.s.id)) fbAsk(c.b, c.w, c.s, isFlex(c.b) ? c.b.flex.log[k].date : d);
     render();
   },
   bfcolor(el) { navTop().color = Number(el.dataset.c); $$('[data-act="bfcolor"]').forEach(x => x.setAttribute('aria-pressed', x === el)); },

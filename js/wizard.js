@@ -12,19 +12,19 @@ const WZ_WEEKS = { base: 6, endu: 6, max: 5, pe: 4, power: 4, perf: 3, recov: 1 
 const WZ_NEXT = { base: 'max', endu: 'max', max: 'power', power: 'pe', pe: 'perf', perf: 'recov', recov: 'base' };
 const WZ_CATS = ['boulder', 'board', 'campus', 'hang', 'rope', 'kraft', 'anta'];
 const WZ_OPTS = {
-  boulder: ['blimit', 'proj', 'bpower', 'bvol', 'b4x4', 'btech'],
-  board: ['board'],
+  boulder: ['blimit', 'proj', 'bpower', 'bcomp', 'bvol', 'b4x4', 'btech'],
+  board: ['board', 'boardpe'],
   campus: ['cbfeet', 'cbladder', 'cbmax', 'cbdouble', 'cbpe'],
   hang: ['hmax', 'hmin', 'hrep', 'hlong'],
-  rope: ['rvol', 'rpe', 'rproj'],
-  kraft: ['kpull', 'kfull', 'kpower'],
+  rope: ['rvol', 'rpe', 'rons', 'rproj'],
+  kraft: ['kpull', 'kfull', 'kpower', 'kcore'],
   anta: ['anta']
 };
 /* Per focus: session type, finger load fl (2 high, 1 medium), pulling load pl (2 heavy), fresh = wants a rested day before. */
 const WZ_F = {
   blimit: { type: 'blimit', fl: 2, fresh: true }, proj: { type: 'proj', fl: 2, fresh: true }, bpower: { type: 'bpower', fl: 2 },
   bvol: { type: 'bvol', fl: 1 }, b4x4: { type: 'b4x4', fl: 1 }, btech: { type: 'btech', fl: 0 },
-  board: { type: 'board', fl: 2 },
+  board: { type: 'board', fl: 2 }, boardpe: { type: 'board', fl: 1 }, bcomp: { type: 'bcomp', fl: 1 }, rons: { type: 'rons', fl: 1 }, kcore: { type: 'kraft', pl: 0 },
   cbfeet: { type: 'campus', fl: 1 }, cbladder: { type: 'campus', fl: 2 }, cbmax: { type: 'campus', fl: 2, fresh: true },
   cbdouble: { type: 'campus', fl: 2, fresh: true }, cbpe: { type: 'campus', fl: 2 },
   hmax: { type: 'hang', fl: 2 }, hmin: { type: 'hang', fl: 2 }, hrep: { type: 'hang', fl: 2 }, hlong: { type: 'hang', fl: 1 },
@@ -53,14 +53,14 @@ const WZ_DEF_ROPE = {
   recov: { boulder: ['btech'], board: [], campus: [], hang: [], rope: ['rvol'], kraft: ['kfull'], anta: ['anta'] }
 };
 /* Performance phase before a competition: hard, short, powerful bouldering. */
-const WZ_DEF_COMP = { boulder: ['blimit', 'bpower'], board: ['board'], campus: [], hang: ['hmax'], rope: [], kraft: ['kpower'], anta: ['anta'] };
+const WZ_DEF_COMP = { boulder: ['blimit', 'bcomp'], board: ['board'], campus: [], hang: ['hmax'], rope: [], kraft: ['kpower'], anta: ['anta'] };
 const WZ_REC = {
-  base: ['bvol', 'btech', 'b4x4', 'cbfeet', 'hlong', 'hrep', 'rvol', 'kfull', 'anta'],
-  endu: ['b4x4', 'bvol', 'hrep', 'hlong', 'rvol', 'rpe', 'kfull', 'anta'],
-  max: ['blimit', 'proj', 'board', 'cbmax', 'cbfeet', 'hmax', 'hmin', 'rproj', 'kpull', 'anta'],
-  pe: ['b4x4', 'proj', 'board', 'cbpe', 'hrep', 'rpe', 'kfull', 'anta'],
-  power: ['bpower', 'blimit', 'board', 'cbladder', 'cbmax', 'cbdouble', 'hmax', 'rproj', 'kpower', 'anta'],
-  perf: ['proj', 'blimit', 'bpower', 'board', 'cbladder', 'hmax', 'rproj', 'rpe', 'kpull', 'anta'],
+  base: ['bvol', 'btech', 'b4x4', 'cbfeet', 'kcore', 'rons', 'hlong', 'hrep', 'rvol', 'kfull', 'anta'],
+  endu: ['b4x4', 'bvol', 'boardpe', 'rons', 'hrep', 'hlong', 'rvol', 'rpe', 'kfull', 'anta'],
+  max: ['blimit', 'proj', 'board', 'kcore', 'cbmax', 'cbfeet', 'hmax', 'hmin', 'rproj', 'kpull', 'anta'],
+  pe: ['b4x4', 'proj', 'board', 'boardpe', 'rons', 'cbpe', 'hrep', 'rpe', 'kfull', 'anta'],
+  power: ['bpower', 'bcomp', 'blimit', 'board', 'kcore', 'cbladder', 'cbmax', 'cbdouble', 'hmax', 'rproj', 'kpower', 'anta'],
+  perf: ['proj', 'blimit', 'bpower', 'bcomp', 'rons', 'board', 'cbladder', 'hmax', 'rproj', 'rpe', 'kpull', 'anta'],
   recov: ['btech', 'bvol', 'rvol', 'hlong', 'kfull', 'anta']
 };
 const WZ_SETS = { beg: -1, mid: 0, adv: 1 };
@@ -72,7 +72,17 @@ const isFlexWz = o => o && o.sched === 'flex';
 const wzRec = (blk, f) => WZ_REC[blk].includes(f);
 const wzFirstRec = (blk, cat) => WZ_OPTS[cat].find(f => wzRec(blk, f)) || WZ_OPTS[cat][0];
 const wzNextFocus = (blk, cat, i) => WZ_DEF[blk][cat][i] || wzFirstRec(blk, cat);
-const wzFName = f => t('wf_' + f);
+/* Own sessions saved from a plan (P.own) count as foci of their category: id 'own…'. */
+const wzOwn = f => (String(f).startsWith('own') ? P.own.find(o => o.id === f) : null);
+const wzOpts = cat => [...WZ_OPTS[cat], ...P.own.filter(o => o.cat === cat).map(o => o.id)];
+function wzF(f) {
+  if (WZ_F[f]) return WZ_F[f];
+  const o = wzOwn(f);
+  return o ? { type: o.type, fl: o.cat === 'kraft' ? 0 : o.fl, pl: o.cat === 'kraft' ? o.fl : 0, fresh: !!o.fresh, own: true } : { type: 'cfree', fl: 0 };
+}
+const wzFName = f => { const o = wzOwn(f); return o ? o.name : WZ_F[f] ? t('wf_' + f) : t('own_gone'); };
+const wzMaintName = x => { const m = maintSess(x); return m ? m.name + ' (' + m.from + ')' : ''; };
+const wzFDesc = f => { const o = wzOwn(f); return o ? (o.desc || t('own_tag')) : WZ_F[f] ? t('wfd_' + f) : ''; };
 const wzDayName = (d, o, long) => (isFlexWz(o) ? t('fx_day', { n: d + 1 }) : t((long ? 'dl' : 'd') + d));
 const wzElName = (e, o) => `${wzFName(e.f)}${e.day != null ? ` (${wzDayName(e.day, o)})` : ''}`;
 const wzBoulders = foci => foci.boulder.length + foci.board.length;
@@ -80,7 +90,7 @@ const wzC = o => (isFlexWz(o) ? o.cycle || 7 : 7);
 const cdist = (a, b, C = 7) => { const d = Math.abs(a - b) % C; return Math.min(d, C - d); };
 /* Block length: in weeks for fixed weekdays, in cycles (rounded from the weeks of step 1) for fixed gaps. */
 const wzCycles = wz => (isFlexWz(wz.opt) ? Math.max(1, Math.round(wz.weeks * 7 / wzC(wz.opt))) : wz.weeks);
-const wzHigh = foci => WZ_CATS.reduce((n, c) => n + foci[c].filter(f => WZ_F[f].fl === 2).length, 0);
+const wzHigh = foci => WZ_CATS.reduce((n, c) => n + foci[c].filter(f => wzF(f).fl === 2).length, 0);
 const wzTotal = foci => WZ_CATS.reduce((n, c) => n + foci[c].length, 0);
 
 function wzFociFor(blk, counts) {
@@ -108,7 +118,7 @@ function wzNew(opts = {}) {
 /* Defaults for details; grip, edge and pull exercise are taken from the latest assistant block if there is one. */
 function wzDefaultOpt() {
   const last = P.blocks.filter(b => b.gen).sort((a, b) => (a.start < b.start ? 1 : -1))[0];
-  const o = { exp: 'mid', dur: 90, grip: 'half', edge: 20, pull: BASE_EX[S.lang][0], tests: true, retest: true, auto: true, sched: 'fix', cycle: 7, avail: [1, 1, 1, 1, 1, 1, 1] };
+  const o = { exp: 'mid', dur: 90, grip: 'half', edge: 20, pull: BASE_EX[S.lang][0], tests: true, retest: true, etest: true, maint: true, auto: true, sched: 'fix', cycle: 7, avail: [1, 1, 1, 1, 1, 1, 1] };
   if (last) ['exp', 'dur', 'grip', 'edge', 'pull', 'avail'].forEach(k => { if (last.gen.opt[k] != null) o[k] = clone(last.gen.opt[k]); });
   return o;
 }
@@ -130,6 +140,8 @@ function wzBuildEls(wz) {
 }
 const wzEx = i => BASE_EX[S.lang][i];
 const kItem = (ex, n, r, note = '') => ({ id: newId('i'), kind: 'kraft', ex, sets: Array.from({ length: n }, () => ({ r, kg: 0 })), note });
+/* Changes from a block review (start lower, faster progression) carried in the options. */
+const wzAutoAdj = (a, o) => ({ ...a, start: a.start + (o.adjStart || 0), inc: a.inc + (o.adjInc || 0) });
 function wzHang(f, wz) {
   const o = wz.opt, d = WZ_SETS[o.exp];
   const x = {
@@ -140,14 +152,15 @@ function wzHang(f, wz) {
   }[f];
   const n = Math.max(2, x.n);
   const it = { id: newId('i'), kind: 'hang', proto: x.proto, grip: o.grip, arm: '2', hang: x.hang, rest: x.rest, reps: x.reps, edges: Array(n).fill(o.edge), loads: Array(n).fill(0), sets: n, note: t(x.note) };
-  if (o.auto && f !== 'hmin') it.auto = { ...autoDefaults(it, { goal: wz.blk }), on: true };
+  if (o.auto && f !== 'hmin') it.auto = wzAutoAdj({ ...autoDefaults(it, { goal: wz.blk }), on: true }, o);
   return it;
 }
 function wzKraft(f, wz) {
   const o = wz.opt, d = WZ_SETS[o.exp];
+  if (f === 'kcore') return [kItem(wzEx(5), 3, 8, t('wn_core_hlr')), kItem(wzEx(3), 4, 5, t('wn_core_fl')), kItem(t('wx_plank'), 3, 1, t('wn_core_plank'))].slice(0, o.dur >= 90 ? 3 : 2);
   const reps = f === 'kpower' ? 3 : PROG[wz.blk].reps;
   const main = kItem(o.pull || wzEx(0), Math.max(2, (f === 'kfull' ? 3 : 4) + d), reps, t(f === 'kpower' ? 'wn_kpower' : 'wn_kmain'));
-  if (o.auto) main.auto = { ...autoDefaults(main, { goal: f === 'kpower' ? 'power' : wz.blk }), on: true };
+  if (o.auto) main.auto = wzAutoAdj({ ...autoDefaults(main, { goal: f === 'kpower' ? 'power' : wz.blk }), on: true }, o);
   const extra = {
     kpull: [kItem(wzEx(2), 3, 3, t('wn_lockoff')), kItem(wzEx(5), 3, 8), kItem(wzEx(6), 3, 12)],
     kpower: [kItem(wzEx(5), 3, 8), kItem(wzEx(6), 3, 10), kItem(wzEx(7), 3, 8)],
@@ -162,8 +175,12 @@ function wzAnta(wz) {
   return list;
 }
 const wzTestHang = wz => ({ id: newId('i'), kind: 'hang', proto: 'max', grip: wz.opt.grip, arm: '2', hang: 10, rest: 0, reps: 1, edges: [wz.opt.edge, wz.opt.edge, wz.opt.edge], loads: [0, 0, 0], sets: 3, note: t('wn_thang') });
+const wzTestEndu = wz => ({ id: newId('i'), kind: 'hang', proto: 'rep', grip: wz.opt.grip, arm: '2', hang: 7, rest: 3, reps: 0, edges: [wz.opt.edge], loads: [0], sets: 1, etest: true, note: t('wn_etest') });
 const wzTestKraft = wz => ({ id: newId('i'), kind: 'kraft', ex: wz.opt.pull || wzEx(0), sets: [{ r: 3, kg: 0 }, { r: 2, kg: 0 }, { r: 1, kg: 0 }], note: t('wn_tkraft') });
 function wzItems(e, wz) {
+  const own = wzOwn(e.f);
+  if (own) return own.items.map(i => ({ ...clone(i), id: newId('i') }));
+  if (String(e.f).startsWith('own')) return [];
   if (e.cat === 'hang') return [wzHang(e.f, wz)];
   if (e.cat === 'kraft') return wzKraft(e.f, wz);
   if (e.cat === 'anta') return wzAnta(wz);
@@ -179,16 +196,16 @@ function wzOrderNote(e, els) {
   return '';
 }
 function wzSession(e, wz, test) {
-  if (test) return { id: newId('s'), day: e.day, type: 'test', name: t(e.cat === 'hang' ? 'wz_test_hang' : 'wz_test_kraft'), note: '', items: [e.cat === 'hang' ? wzTestHang(wz) : wzTestKraft(wz)] };
-  const named = e.cat === 'hang' || e.cat === 'kraft';
+  if (test) return { id: newId('s'), day: e.day, type: 'test', name: t(e.cat === 'hang' ? 'wz_test_hang' : 'wz_test_kraft'), note: '', items: e.cat === 'hang' ? [wzTestHang(wz), ...(wz.opt.etest !== false ? [wzTestEndu(wz)] : [])] : [wzTestKraft(wz)] };
+  const named = e.cat === 'hang' || e.cat === 'kraft' || !!wzOwn(e.f);
   const items = clone(e.items || wzItems(e, wz)).filter(i => i.kind !== 'kraft' || (i.ex || '').trim()).map(i => ({ ...i, id: newId('i') }));
-  return { id: newId('s'), day: e.day, type: WZ_F[e.f].type, name: named ? wzFName(e.f) : '', note: wzOrderNote(e, wz.els), items };
+  return { id: newId('s'), day: e.day, type: wzF(e.f).type, name: named ? wzFName(e.f) : '', note: wzOrderNote(e, wz.els), items };
 }
 
 /* ---------- rest rules ---------- */
 function wzIssues(els, o) {
   const pl = els.filter(e => e.day != null), out = [], C = wzC(o);
-  const L = e => WZ_F[e.f];
+  const L = e => wzF(e.f);
   for (let i = 0; i < pl.length; i++) for (let j = i + 1; j < pl.length; j++) {
     const a = pl[i], b = pl[j], d = cdist(a.day, b.day, C);
     if (isBoulder(a) && isBoulder(b) && d < 2) out.push({ k: d === 0 ? 'bbsame' : 'bb', ids: [a.id, b.id] });
@@ -224,7 +241,7 @@ function wzScore(els, o) {
 /* Many randomised greedy passes (hardest sessions first), keeping the arrangement with the fewest warnings. */
 function wzAuto(wz) {
   const o = wz.opt;
-  const prio = e => (WZ_F[e.f].fl || 0) * 3 + (WZ_F[e.f].pl || 0) * 2 + (WZ_F[e.f].fresh ? 1 : 0);
+  const prio = e => (wzF(e.f).fl || 0) * 3 + (wzF(e.f).pl || 0) * 2 + (wzF(e.f).fresh ? 1 : 0);
   let best = null, bestScore = Infinity;
   for (let tr = 0; tr < 300; tr++) {
     const els = wz.els.map(e => ({ ...e, day: null }));
@@ -279,6 +296,7 @@ function wzMakeBlock(wz, x = {}) {
     gen: { foci: clone(wz.foci), opt: { ...clone(wz.opt), tests, retest }, days: Object.fromEntries(wz.els.map(e => [e.key, e.day])) }
   };
   if (x.season || (old && old.season)) b.season = x.season || old.season;
+  if (wz.opt.maint !== false && wz.blk !== 'recov') { const mo = maintOpts(wz.start, old ? old.id : null); if (mo.length) b.maint = { opts: mo, done: old && old.maint ? old.maint.done || {} : {} }; }
   if (isFlexWz(wz.opt)) flexInit(b);
   if (old) P.blocks[P.blocks.indexOf(old)] = b; else P.blocks.push(b);
   return b;
@@ -317,11 +335,11 @@ function wzStep2(wz) {
 function wzStep3(wz) {
   const cards = WZ_CATS.filter(c => wz.foci[c].length).map(c => {
     const rows = wz.foci[c].map((f, i) => {
-      const fi = WZ_F[f].fl === 2 ? ` · ${t('wz_fi')}` : '';
-      const pick = WZ_OPTS[c].length > 1
-        ? `<select data-chg="wzf" data-c="${c}" data-i="${i}">${WZ_OPTS[c].map(x => `<option value="${x}"${x === f ? ' selected' : ''}>${esc(wzFName(x))}${wzRec(wz.blk, x) ? ' · ' + esc(t('wz_rec')) : ''}</option>`).join('')}</select>`
+      const fi = wzF(f).fl === 2 ? ` · ${t('wz_fi')}` : '';
+      const pick = wzOpts(c).length > 1
+        ? `<select data-chg="wzf" data-c="${c}" data-i="${i}">${wzOpts(c).map(x => `<option value="${x}"${x === f ? ' selected' : ''}>${esc(wzFName(x))}${wzOwn(x) ? ' · ' + esc(t('own_tag')) : wzRec(wz.blk, x) ? ' · ' + esc(t('wz_rec')) : ''}</option>`).join('')}</select>`
         : `<b>${esc(wzFName(f))}</b>`;
-      return `<div class="f"><span class="lbl">${esc(t('wz_sess_n', { n: i + 1 }))}${esc(fi)}</span>${pick}${hintP(t('wfd_' + f))}</div>`;
+      return `<div class="f"><span class="lbl">${esc(t('wz_sess_n', { n: i + 1 }))}${esc(fi)}</span>${pick}${hintP(wzFDesc(f))}</div>`;
     }).join('');
     return `<div class="card"><h2>${esc(t('wcat_' + c))}</h2>${rows}</div>`;
   }).join('');
@@ -349,7 +367,9 @@ function wzStep4(wz) {
     <div class="card">
       ${hasHang || hasKraft ? `<label class="check"><input type="checkbox" data-chg="wzo" data-k="tests"${o.tests ? ' checked' : ''}><span><b>${esc(t('wz_tests'))}</b><span class="hint">${esc(t('wz_tests_hint'))}</span></span></label>
       ${wz.deload ? `<label class="check"><input type="checkbox" data-chg="wzo" data-k="retest"${o.retest ? ' checked' : ''}><span><b>${esc(t('wz_retest'))}</b><span class="hint">${esc(t('wz_retest_hint'))}</span></span></label>` : ''}
+      ${hasHang && (o.tests || o.retest) ? `<label class="check"><input type="checkbox" data-chg="wzo" data-k="etest"${o.etest !== false ? ' checked' : ''}><span><b>${esc(t('wz_etest'))}</b><span class="hint">${esc(t('wz_etest_hint'))}</span></span></label>` : ''}
       <label class="check"><input type="checkbox" data-chg="wzo" data-k="auto"${o.auto ? ' checked' : ''}><span><b>${esc(t('wz_auto'))}</b><span class="hint">${esc(t('wz_auto_hint'))}</span></span></label>` : ''}
+      ${wz.blk !== 'recov' && (!wz.start || maintOpts(wz.start, wz.replace).length) ? `<label class="check"><input type="checkbox" data-chg="wzo" data-k="maint"${o.maint !== false ? ' checked' : ''}><span><b>${esc(t('wz_maint'))}</b><span class="hint">${esc(t('wz_maint_hint'))}${wz.start ? ': ' + esc(maintOpts(wz.start, wz.replace).map(x => wzMaintName(x)).join(', ')) : ''}</span></span></label>` : ''}
       <div class="f"><span class="lbl">${esc(t('wz_sched'))}</span>${seg('sched', ['fix', 'flex'], v => t('wz_sched_' + v))}${hintP(t('wz_sched_' + (o.sched || 'fix') + '_hint'))}</div>
       ${isFlexWz(o) ? '' : `<div class="f"><span class="lbl">${esc(t('wz_avail'))}</span><div class="chips">${[0, 1, 2, 3, 4, 5, 6].map(d => `<button type="button" class="chip" data-act="wzavail" data-d="${d}" aria-pressed="${!!o.avail[d]}">${esc(t('d' + d))}</button>`).join('')}</div>${hintP(t('wz_avail_hint'))}</div>`}
     </div>`;
@@ -365,11 +385,11 @@ function wzStep5(wz) {
   ].filter(Boolean).map(s => `<span>${esc(s)}</span>`).join('');
   const cards = wz.els.map(e => {
     const items = e.items.map((it, j) => wzItemEditor(e, it, j)).join('');
-    const fam = typeFam(WZ_F[e.f].type);
+    const fam = typeFam(wzF(e.f).type);
     const add = k => `<button type="button" class="btn ghost small" data-act="wzitadd" data-id="${e.id}" data-k="${k}">${esc(t('wz_add_' + k))}</button>`;
     return `<div class="card" style="border-left:6px solid ${TYPE_COLOR[fam]}"><div class="row" style="justify-content:space-between"><h2>${esc(wzFName(e.f))}</h2>
       <button type="button" class="btn danger small" data-act="wzrm" data-id="${e.id}">${esc(t('wz_rm'))}</button></div>
-      ${hintP(t('wcat_' + e.cat) + (WZ_F[e.f].fl === 2 ? ' · ' + t('wz_fi') : ''))}
+      ${hintP(t('wcat_' + e.cat) + (wzF(e.f).fl === 2 ? ' · ' + t('wz_fi') : ''))}
       <div class="items">${items || hintP(t('se_empty'))}</div>
       <div class="row">${add('kraft')}${add('hang')}${add('climb')}${e.edited ? `<button type="button" class="btn ghost small" data-act="wzitreset" data-id="${e.id}">${esc(t('wz_it_reset'))}</button>` : ''}</div></div>`;
   }).join('');
@@ -399,7 +419,7 @@ function wzItemEditor(e, it, j) {
 }
 function wzStep6(wz) {
   const o = wz.opt, issues = wzIssues(wz.els, o);
-  const fam = e => TYPE_COLOR[typeFam(WZ_F[e.f].type)];
+  const fam = e => TYPE_COLOR[typeFam(wzF(e.f).type)];
   const pool = wz.els.filter(e => e.day == null);
   const poolHTML = pool.length
     ? `<div class="chips">${pool.map(e => `<button type="button" class="chip" data-act="wzsel" data-id="${e.id}" aria-pressed="${wz.sel === e.id}"><span class="dot" style="background:${fam(e)};border-color:${fam(e)}"></span>${esc(wzFName(e.f))}</button>`).join('')}</div>${hintP(t('wz_pool_hint'))}`
@@ -418,7 +438,7 @@ function wzStep6(wz) {
     days += `<div class="dayrow${un ? ' unavail' : ''}"><div class="dayhead"><span>${esc(wzDayName(d, o, true))}${un ? ` <small>· ${esc(t('wz_unavail'))}</small>` : ''}</span>
       ${wz.sel ? `<button type="button" class="add" data-act="wzplace" data-d="${d}">${esc(t('wz_here'))}</button>` : ''}</div>
       ${list.map(e => `<div class="sess${wz.sel === e.id ? ' sel' : ''}"><span class="bar8" style="background:${fam(e)}"></span>
-        <button type="button" class="open" data-act="wzsel" data-id="${e.id}"><span class="st">${esc(wzFName(e.f))}</span><span class="sd">${esc(t('wcat_' + e.cat))}${WZ_F[e.f].fl === 2 ? ' · ' + esc(t('wz_fi')) : ''} · ${esc(t(wz.sel === e.id ? 'wz_moving' : 'wz_move'))}</span></button>
+        <button type="button" class="open" data-act="wzsel" data-id="${e.id}"><span class="st">${esc(wzFName(e.f))}</span><span class="sd">${esc(t('wcat_' + e.cat))}${wzF(e.f).fl === 2 ? ' · ' + esc(t('wz_fi')) : ''} · ${esc(t(wz.sel === e.id ? 'wz_moving' : 'wz_move'))}</span></button>
         <button type="button" class="wz-x" data-act="wzun" data-id="${e.id}" aria-label="${esc(t('wz_rm'))}">×</button></div>`).join('')}
       ${!list.length && !un ? `<span class="prefill">${esc(t('ty_rest'))}</span>` : ''}</div>`;
   }
@@ -803,4 +823,30 @@ Object.assign(I18N.en, {
   wt_rpe: 'Warm up with 2–3 easy routes.\n4–6 routes near your onsight limit, rest about as long as the climb.\nOr doubles: 2–3 routes back to back, 3–4 rounds.\nAbout {min} min in total.',
   wt_rproj: 'Start rested. Warm up with 2–3 routes.\nWork the project and its cruxes, then 2–3 redpoint attempts with 20–30 min rest.\nAbout {min} min in total.',
   wt_mob: 'Mobility 10–15 min: hips (frog, deep lunge), shoulders, forearm stretches.'
+});
+
+/* More default sessions: coordination/flash bouldering, board power endurance, onsight on routes, core. */
+Object.assign(I18N.de, {
+  wf_bcomp: 'Koordination & Flash', wf_boardpe: 'Board-Kraftausdauer (4×4)', wf_rons: 'Onsight-Training', wf_kcore: 'Rumpf (Core)',
+  wfd_bcomp: 'Dynamische und koordinative Boulder, Flash-Versuche mit Zeitlimit wie im Wettkampf. Fordert Körperspannung mehr als die Finger.',
+  wfd_boardpe: '4×4 oder Circuits am Systemboard, 3–4 Grade unter deinem Board-Limit. Kraftausdauer auf steilem Gelände.',
+  wfd_rons: 'Neue Routen nahe deiner Onsight-Grenze, Routenlesen und Taktik: Ruhepositionen, Clippen, ruhig weiterklettern.',
+  wfd_kcore: 'Hanging Leg Raises, Front-Lever-Progressionen und Stütz. Rumpftraining verbessert kletterspezifische Tests.',
+  wt_bcomp: 'Aufwärmen 20–30 min inklusive dynamischer Züge.\n6–8 Boulder mit Koordination, Sprüngen oder Parkour-Zügen: je 4 min Zeit, erster Versuch zählt als Flash.\nDanach jeden Boulder bis zu 3 Versuche, 3 min Pause.\nGesamt etwa {min} min.',
+  wt_boardpe: 'Aufwärmen 20 min, am Board leicht einsteigen.\n4×4: 4 Probleme 3–4 Grade unter deinem Board-Limit direkt hintereinander, 4 min Pause, 4 Runden.\nAlternativ: jede Minute ein Problem (EMOM), 10–15 min.\nGesamt etwa {min} min.',
+  wt_rons: 'Aufwärmen mit 2–3 leichten Routen.\n3–5 neue Routen nahe deiner Onsight-Grenze: vom Boden lesen, Ruhepunkte planen, durchsteigen ohne abzulassen.\nPause etwa 10 min zwischen den Routen.\nGesamt etwa {min} min.',
+  wn_core_hlr: 'Kontrolliert, Beine bis an die Stange oder über die Hüfte.', wn_core_fl: 'Halten 5–10 s, als Tuck- oder Ein-Bein-Variante, wenn der volle Front Lever nicht geht.',
+  wn_core_plank: '30–60 s halten, auch seitlich.', wx_plank: 'Unterarmstütz', own_gone: 'Gelöschte eigene Einheit'
+});
+Object.assign(I18N.en, {
+  wf_bcomp: 'Coordination & flash', wf_boardpe: 'Board power endurance (4×4)', wf_rons: 'Onsight training', wf_kcore: 'Core',
+  wfd_bcomp: 'Dynamic and coordination boulders, flash attempts with a time limit as in competitions. Demands body tension more than fingers.',
+  wfd_boardpe: '4×4 or circuits on a system board, 3–4 grades below your board limit. Power endurance on steep terrain.',
+  wfd_rons: 'New routes close to your onsight limit, route reading and tactics: rests, clipping, climbing on calmly.',
+  wfd_kcore: 'Hanging leg raises, front lever progressions and planks. Core training improves climbing-specific tests.',
+  wt_bcomp: 'Warm up 20–30 min including dynamic moves.\n6–8 boulders with coordination, jumps or parkour moves: 4 min each, the first try counts as flash.\nThen up to 3 attempts per boulder, 3 min rest.\nAbout {min} min in total.',
+  wt_boardpe: 'Warm up 20 min, start easy on the board.\n4×4: 4 problems 3–4 grades below your board limit back to back, 4 min rest, 4 rounds.\nOr: one problem every minute (EMOM), 10–15 min.\nAbout {min} min in total.',
+  wt_rons: 'Warm up with 2–3 easy routes.\n3–5 new routes close to your onsight limit: read from the ground, plan rests, climb without lowering.\nAbout 10 min rest between routes.\nAbout {min} min in total.',
+  wn_core_hlr: 'Controlled, legs to the bar or above the hips.', wn_core_fl: 'Hold 5–10 s, tuck or one-leg variant if the full front lever does not work yet.',
+  wn_core_plank: 'Hold 30–60 s, also on the side.', wx_plank: 'Plank', own_gone: 'Deleted own session'
 });

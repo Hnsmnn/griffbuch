@@ -125,8 +125,10 @@ $('#f-hang').addEventListener('submit', async ev => {
   if (!rows.length) { err.textContent = t('e_sets'); return; }
   if (rows.some(r => !Number.isFinite(r.e) || r.e <= 0)) { err.textContent = t('e_edge'); return; }
   if (!hang || hang <= 0) { err.textContent = t('e_hang'); return; }
-  const isTest = $('#h-test').checked;
-  if (isTest && !num('#h-bw')) { err.textContent = t('e_test_bw'); return; }
+  const isTest = $('#h-test').checked, lift = $('#h-grip').value === 'lift';
+  if (isTest && !lift && !num('#h-bw')) { err.textContent = t('e_test_bw'); return; }
+  /* Endurance test (repeaters to failure): the reps are the result and have to be entered. */
+  if (isTest && $('#h-proto').value === 'rep' && !num('#h-reps')) { err.textContent = t('e_etest_reps'); return; }
   const edges = rows.map(r => r.e), loads = rows.map(r => (Number.isFinite(r.l) ? r.l : 0));
   const entry = {
     id: newId(), type: 'hang', ts: dateToTs($('#h-date').value),
@@ -137,6 +139,7 @@ $('#f-hang').addEventListener('submit', async ev => {
     bw: num('#h-bw'), rpe: num('#h-rpe'), note: $('#h-note').value.trim()
   };
   if (isTest) entry.test = true;
+  if (isTest && entry.proto === 'rep') entry.etest = true;
   if (await saveEntry(entry, err)) { $('#h-note').value = ''; $('#h-rpe').value = ''; $('#h-test').checked = false; hangPrefillNote(null); }
 });
 
@@ -333,6 +336,11 @@ function prefill(e) {
 const signed = l => (l > 0 ? '+' + fmt(l) : l < 0 ? '−' + fmt(-l) : '0');
 function loadStr(e) {
   const ls = loadsOf(e), a = avg(ls);
+  if (isLift(e)) {
+    let s = (ls.every(x => x === ls[0]) ? fmt(ls[0]) : ls.map(x => fmt(x)).join('/')) + ' kg';
+    if (e.bw) s += ' (' + fmt(a / e.bw * 100, 0) + ' ' + t('pctbw') + ')';
+    return s;
+  }
   let s = ls.every(x => x === ls[0]) ? (ls[0] ? signed(ls[0]) + ' kg' : t('bwonly')) : ls.map(signed).join('/') + ' kg';
   if (e.bw) s += ' (' + fmt((e.bw + a) / e.bw * 100, 0) + ' ' + t('pctbw') + ')';
   return s;
@@ -354,8 +362,11 @@ const epley = (load, reps) => load * (1 + reps / 30);
 /* Hangboard test: the heaviest set; total = body weight + added weight. */
 function hangTestTotal(e) {
   const ed = edgesOf(e), ls = loadsOf(e), i = ls.indexOf(Math.max(...ls));
-  return { total: (e.bw || 0) + ls[i], edge: ed[i], load: ls[i] };
+  return { total: bwPart(e) + ls[i], edge: ed[i], load: ls[i] };
 }
+/* Max test vs. endurance test (repeaters 7/3 to failure at ~60 % of the max; result = reps). */
+const isETest = e => !!e.test && e.type === 'hang' && (!!e.etest || e.proto === 'rep');
+const isMaxTest = e => !!e.test && e.type === 'hang' && !isETest(e) && (!!e.bw || isLift(e));
 /* Estimated 1RM as total load (body weight included for body-weight exercises), best set by the Epley formula. */
 function kraftOrm(e) {
   const bwex = e.bwex ?? guessBwEx(e.ex), bw = e.bw || S.bw || 0;
@@ -372,10 +383,11 @@ function describe(e) {
   }
   const tag = e.test ? t('test_tag') + ' · ' : '';
   if (e.type === 'hang') {
-    const tt = e.test && e.bw ? hangTestTotal(e) : null;
+    const tt = isMaxTest(e) ? hangTestTotal(e) : null;
+    if (isETest(e)) return { t: `${t('etest_tag')} · ${gripLabel(e)} · ${edgeStr(e)}`, d: `${t('etest_res', { n: e.reps })} · ${hangTiming(e)} · ${loadStr(e)}` };
     return {
       t: `${tag}${gripLabel(e)} · ${edgeStr(e)}`,
-      d: tt ? t('test_max', { kg: fmt(tt.total), p: fmt(tt.total / e.bw * 100, 0), e: fmt(tt.edge, 1) }) + ` · ${hangTiming(e)}`
+      d: tt ? t('test_max', { kg: fmt(tt.total), p: e.bw ? fmt(tt.total / e.bw * 100, 0) : '–', e: fmt(tt.edge, 1) }) + ` · ${hangTiming(e)}`
         : `${nameOf(PROTOS, e.proto)} · ${edgesOf(e).length} × ${e.reps} · ${hangTiming(e)} · ${loadStr(e)}${e.rpe ? ' · RPE ' + e.rpe : ''}`
     };
   }
@@ -570,6 +582,7 @@ function renderSettings() {
     : hintP(t('s_types_none'));
   showLastBackup();
   renderBackupSettings();
+  $('#s-fb').checked = S.fb;
   renderIconSettings();
 }
 $('#s-types').addEventListener('click', ev => {
@@ -638,6 +651,7 @@ function metricDefs(type) {
     maxload: { label: t('m_maxload'), unit: 'kg', d: 1 },
     pct: { label: t('m_pct'), unit: '%', d: 0 },
     test: { label: t('m_test'), unit: '%', d: 0 },
+    etest: { label: t('m_etest'), unit: t('u_reps'), d: 0 },
     time: { label: t('m_time'), unit: 's', d: 0 },
     rpe: { label: t('m_rpe'), unit: 'RPE', d: 0, noBest: true }
   };
@@ -662,8 +676,9 @@ function metricValue(e, m) {
     if (m === 'sets') return ed.length;
     if (m === 'load') return avg(ls);
     if (m === 'maxload') return Math.max(...ls);
-    if (m === 'pct') return e.bw ? (e.bw + avg(ls)) / e.bw * 100 : null;
-    if (m === 'test') return e.test && e.bw ? hangTestTotal(e).total / e.bw * 100 : null;
+    if (m === 'pct') return e.bw ? (bwPart(e) + avg(ls)) / e.bw * 100 : null;
+    if (m === 'test') return isMaxTest(e) && e.bw ? hangTestTotal(e).total / e.bw * 100 : null;
+    if (m === 'etest') return isETest(e) ? e.reps : null;
     if (m === 'rpe') return e.rpe || null;
     return e.hang * e.reps * ed.length;
   }

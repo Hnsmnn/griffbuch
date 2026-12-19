@@ -38,7 +38,9 @@ function defaultSettings() {
     scales: { boulder: 'font', route: 'french' },
     gym: { boulder: { on: false, min: 1, max: 9, name: '' }, route: { on: false, min: 1, max: 9, name: '' } },
     /* Backup reminder: every n days, 0 = off. */
-    bremind: 7
+    bremind: 7,
+    /* After a planned session: ask for effort and finger pain (adjusts the automatic progression). */
+    fb: true
   };
 }
 function loadSettings() {
@@ -52,7 +54,8 @@ function loadSettings() {
     gap: { ...d.gap, ...(s.gap || {}) },
     scales: { ...d.scales, ...(s.scales || {}) },
     gym: { boulder: { ...d.gym.boulder, ...((s.gym || {}).boulder || {}) }, route: { ...d.gym.route, ...((s.gym || {}).route || {}) } },
-    bremind: Number.isInteger(s.bremind) && s.bremind >= 0 ? s.bremind : d.bremind
+    bremind: Number.isInteger(s.bremind) && s.bremind >= 0 ? s.bremind : d.bremind,
+    fb: typeof s.fb === 'boolean' ? s.fb : d.fb
   };
 }
 let S = loadSettings();
@@ -79,8 +82,12 @@ const GRIPS = [
   { id: 'half', de: 'Halbcrimp', en: 'Half crimp' }, { id: 'open3', de: 'Offen (3 Finger)', en: 'Open hand (3 fingers)' },
   { id: 'open4', de: 'Offen (4 Finger)', en: 'Open hand (4 fingers)' }, { id: 'full', de: 'Volle Crimp', en: 'Full crimp' },
   { id: 'pinch', de: 'Zange / Pinch', en: 'Pinch' }, { id: 'sloper', de: 'Sloper', en: 'Sloper' },
-  { id: '2front', de: '2 Finger (Front)', en: '2 fingers (front)' }, { id: '2mid', de: '2 Finger (Mitte)', en: '2 fingers (middle)' }
+  { id: '2front', de: '2 Finger (Front)', en: '2 fingers (front)' }, { id: '2mid', de: '2 Finger (Mitte)', en: '2 fingers (middle)' },
+  { id: 'lift', de: 'Lift (Blockgriff)', en: 'Lift (block)' }
 ];
+/* Lifts (no-hang device, block): the weight is the whole load, body weight does not count. */
+const isLift = e => !!e && e.grip === 'lift';
+const bwPart = e => (isLift(e) ? 0 : e.bw || 0);
 const PROTOS = [
   { id: 'max', de: 'Max Hangs', en: 'Max hangs' }, { id: 'rep', de: 'Repeater', en: 'Repeaters' },
   { id: 'minedge', de: 'Min Edge', en: 'Min edge' }, { id: 'long', de: 'Dauerhang', en: 'Long hangs' }, { id: 'other', de: 'Sonstiges', en: 'Other' }
@@ -166,7 +173,8 @@ function migrate(e) {
 
 /* ---------- plan storage ---------- */
 const PLAN_KEY = NS + '.plan';
-const emptyPlan = () => ({ blocks: [], templates: [], types: [], done: [], seasons: [] });
+/* fb: feedback after planned sessions { id, date, b, w, sid, iids, type, rpe 1–4, pain, ack }; own: own assistant sessions. */
+const emptyPlan = () => ({ blocks: [], templates: [], types: [], done: [], seasons: [], fb: [], own: [] });
 function loadPlan() {
   let p = null; try { p = JSON.parse(localStorage.getItem(PLAN_KEY) || 'null'); } catch (e) { }
   return p ? { ...emptyPlan(), ...p } : emptyPlan();
@@ -181,7 +189,7 @@ const BASE_TYPES = [
   { id: 'hang', fam: 'hang' }, { id: 'kraft', fam: 'kraft' }, { id: 'cfree', fam: 'climb' }, { id: 'cend', fam: 'climb' },
   { id: 'cmax', fam: 'climb' }, { id: 'proj', fam: 'climb' },
   { id: 'blimit', fam: 'climb' }, { id: 'bpower', fam: 'climb' }, { id: 'bvol', fam: 'climb' }, { id: 'b4x4', fam: 'climb' }, { id: 'btech', fam: 'climb' },
-  { id: 'board', fam: 'climb' }, { id: 'campus', fam: 'climb' }, { id: 'rvol', fam: 'climb' }, { id: 'rpe', fam: 'climb' }, { id: 'rproj', fam: 'climb' }, { id: 'anta', fam: 'other' }, { id: 'test', fam: 'test' }, { id: 'rest', fam: 'rest' }
+  { id: 'board', fam: 'climb' }, { id: 'campus', fam: 'climb' }, { id: 'bcomp', fam: 'climb' }, { id: 'rons', fam: 'climb' }, { id: 'rvol', fam: 'climb' }, { id: 'rpe', fam: 'climb' }, { id: 'rproj', fam: 'climb' }, { id: 'anta', fam: 'other' }, { id: 'test', fam: 'test' }, { id: 'rest', fam: 'rest' }
 ];
 const allTypes = () => [...BASE_TYPES, ...P.types.map(x => ({ id: x.id, fam: 'other' }))];
 const typeName = id => {

@@ -135,6 +135,7 @@ function flexAsk(b, k, date, then) {
     if (how !== 'no') { flexDo(b, k, day, how); toast(t('fx_done')); }
     savePlan(); render();
     if (then) then();
+    if (how !== 'no') fbAsk(b, a.w, a.s, day);
   };
   const key = e => { if (e.key === 'Escape') close('no'); };
   dlg.addEventListener('click', e => {
@@ -199,7 +200,7 @@ function flexWeekHTML(b, w) {
   /* Slots of this week in order; a swapped session shows at the slot it now has. */
   const row = (k, a) => {
     const date = flexDate(b, k), st = flexState(b, k);
-    const pill = pills[st] ? ` <span class="pill${st === 'today' ? ' today' : ''}">${esc(t(pills[st]))}</span>` : '';
+    const pill = pills[st] ? ` <span class="pill${st === 'today' ? ' today' : ''}">${esc(t(st === 'done' && (b.flex.log[k] || {}).repl ? 'mt_repl_pill' : pills[st]))}</span>` : '';
     const gap = k < flexTotal(b) - 1 ? flexGap(b, k) : null;
     return `<div class="dayrow"><div class="dayhead"><span>${esc(flexWd(date))}${pill}</span>
       ${gap != null ? `<small>${esc(gap === 0 ? t('fx_gap0') : gap === 1 ? t('fx_gap1') : t('fx_gapn', { n: gap }))}</small>` : ''}</div>
