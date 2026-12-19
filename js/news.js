@@ -9,7 +9,7 @@ const NEWS = [
       ['Rückmeldung nach Einheiten', 'Nach einer geplanten Einheit fragt Edgework kurz nach Anstrengung und Fingerschmerzen. Die automatische Steigerung passt sich an, bei zu hoher Belastung gibt es eine Warnung. Abschaltbar in den Einstellungen.'],
       ['Fingerlast', 'Aus deinen Rückmeldungen: die Belastung der letzten 7 Tage im Vergleich zu den 4 Wochen davor.'],
       ['Rückblick', 'Am Blockende: erledigte Einheiten, Tests und Grade, dazu Vorschläge für den nächsten Block, die du übernehmen, wieder ändern oder lassen kannst.'],
-      ['Erhaltung', 'Die Schlüsseleinheit der letzten Blöcke als freie Einheit pro Woche, ohne festen Tag.'],
+      ['Erhaltung', 'Einheiten aus den letzten Blöcken stehen zur Erinnerung im Block, ohne festen Tag und ganz optional. Welche, wählst du selbst.'],
       ['Ausdauertest und Lifts', 'Repeater-Test am Hangboard beim Test und Re-Test. Neue Griffart „Lift“ ohne Körpergewicht.'],
       ['Mehr Einheiten', 'Koordination & Flash, Board-Kraftausdauer, Onsight-Training, Rumpf, und eigene Einheiten aus deinem Plan.']
     ],
@@ -17,7 +17,7 @@ const NEWS = [
       ['Feedback after sessions', 'After a planned session Edgework briefly asks for effort and finger pain. The automatic progression adapts, and you get a warning if the load is too high. Can be switched off in the settings.'],
       ['Finger load', 'From your feedback: the load of the last 7 days compared with the 4 weeks before.'],
       ['Review', 'At the end of a block: sessions done, tests and grades, plus proposals for the next block that you can apply, change again or leave.'],
-      ['Maintenance', 'The key session of the last blocks as a free session once a week, on no fixed day.'],
+      ['Maintenance', 'Sessions from the last blocks stay in the block as a reminder, on no fixed day and fully optional. You choose which.'],
       ['Endurance test and lifts', 'Repeater test on the hangboard at test and retest. New grip “Lift” without body weight.'],
       ['More sessions', 'Coordination & flash, board power endurance, onsight training, core, and your own sessions from your plan.']
     ]

@@ -390,7 +390,7 @@ function blockHTML(pg) {
       <button type="button" class="btn ghost small" data-act="dupblock">${esc(t('bv_dup'))}</button>
       ${b.gen ? `<button type="button" class="btn ghost small" data-act="wznextblock">${esc(t('wz_nextblock'))}</button><button type="button" class="btn ghost small" data-act="wzredo">${esc(t('wz_redo'))}</button>` : ''}
       ${reviewOpen(b) ? `<button type="button" class="btn ghost small" data-act="review" data-b="${b.id}">${esc(t('rv_btn'))}</button>` : ''}
-      ${b.maint && b.maint.on === false ? `<button type="button" class="btn ghost small" data-act="mton" data-b="${b.id}">${esc(t('mt_on'))}</button>` : ''}
+      ${(!b.maint || b.maint.on === false) && maintCands(b.start, b.id).length ? `<button type="button" class="btn ghost small" data-act="mton" data-b="${b.id}">${esc(t('mt_on'))}</button>` : ''}
       <button type="button" class="btn danger small" data-act="delblock">${esc(t('bv_del'))}</button></div>${adjustedBannerHTML(b)}</div>`;
   const mark = i => (isAdjusted(b, i) ? ' ✎' : followsB(b, i) ? ' · B' : '');
   const chips = `<div class="chips">`
@@ -412,7 +412,7 @@ function blockHTML(pg) {
   }
   if (flex) {
     banner = flexBannerHTML(b) + (isTplW(w) ? `<div class="banner">${esc(t('fx_tpl_hint'))}</div>` : '') + banner;
-    if (!isTplW(w)) return `${head}${chips}${banner}${maintCardHTML(b, w)}<div class="card">${flexWeekHTML(b, w)}</div>${fbLoadLineHTML()}`;
+    if (!isTplW(w)) return `${head}${chips}${banner}${maintCardHTML(b)}<div class="card">${flexWeekHTML(b, w)}</div>${fbLoadLineHTML()}`;
   }
   const sessions = weekSessions(b, w), editable = !!editableSessions(b, w);
   let days = '';
@@ -423,7 +423,7 @@ function blockHTML(pg) {
       ${editable ? `<button type="button" class="add" data-act="addsess" data-d="${d}">${esc(t('add_session'))}</button>` : ''}</div>
       ${list.map(s => sessRowHTML(b, w, s)).join('')}</div>`;
   }
-  return `${head}${chips}${banner}${maintCardHTML(b, w)}<div class="card">${days}</div>${isTplW(w) ? '' : fbLoadLineHTML()}`;
+  return `${head}${chips}${banner}${maintCardHTML(b)}<div class="card">${days}</div>${isTplW(w) ? '' : fbLoadLineHTML()}`;
 }
 
 /* ---------- new session ---------- */

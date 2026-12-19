@@ -81,7 +81,19 @@ function wzF(f) {
   return o ? { type: o.type, fl: o.cat === 'kraft' ? 0 : o.fl, pl: o.cat === 'kraft' ? o.fl : 0, fresh: !!o.fresh, own: true } : { type: 'cfree', fl: 0 };
 }
 const wzFName = f => { const o = wzOwn(f); return o ? o.name : WZ_F[f] ? t('wf_' + f) : t('own_gone'); };
-const wzMaintName = x => { const m = maintSess(x); return m ? m.name + ' (' + m.from + ')' : ''; };
+/* Maintenance sessions chosen in step 4 (keys 'block:session'), or the key sessions of the last blocks by default. */
+function wzMaintSel(wz, exceptId) {
+  const cands = maintCands(wz.start, exceptId);
+  if (!wz.opt.maintSel) { const ob = exceptId && findBlock(exceptId); return ob && ob.maint ? ob.maint.opts.slice() : maintOpts(wz.start, exceptId); }
+  return cands.filter(c => wz.opt.maintSel.includes(maintKey(c))).map(c => ({ b: c.b, sid: c.sid, type: c.type }));
+}
+function wzMaintHTML(wz) {
+  const o = wz.opt, cands = wz.start ? maintCands(wz.start, wz.replace) : [];
+  if (wz.blk === 'recov' || (wz.start && !cands.length)) return '';
+  const sel = new Set(wzMaintSel(wz, wz.replace).map(maintKey));
+  const list = o.maint !== false && cands.length ? `<div class="f" style="padding-left:28px">${cands.map(c => `<label class="check"><input type="checkbox" data-chg="wzmt" data-k="${esc(maintKey(c))}"${sel.has(maintKey(c)) ? ' checked' : ''}><span><b>${esc(c.name)}</b><span class="hint">${esc(t('mt_from', { b: c.from }))}</span></span></label>`).join('')}</div>` : '';
+  return `<label class="check"><input type="checkbox" data-chg="wzo" data-k="maint"${o.maint !== false ? ' checked' : ''}><span><b>${esc(t('wz_maint'))}</b><span class="hint">${esc(t('wz_maint_hint'))}</span></span></label>${list}`;
+}
 const wzFDesc = f => { const o = wzOwn(f); return o ? (o.desc || t('own_tag')) : WZ_F[f] ? t('wfd_' + f) : ''; };
 const wzDayName = (d, o, long) => (isFlexWz(o) ? t('fx_day', { n: d + 1 }) : t((long ? 'dl' : 'd') + d));
 const wzElName = (e, o) => `${wzFName(e.f)}${e.day != null ? ` (${wzDayName(e.day, o)})` : ''}`;
@@ -109,6 +121,7 @@ function wzNew(opts = {}) {
   const weeks = opts.weeks || WZ_WEEKS[blk];
   const g = opts.from;
   const opt = { ...wzDefaultOpt(), ...(g ? clone(g.opt) : {}) };
+  if (!opts.replace) { delete opt.maintSel; delete opt.adjStart; delete opt.adjInc; }
   /* Re-planning an existing block keeps its exact sessions; "next block" keeps only how many of each kind. */
   const foci = g && opts.replace ? clone(g.foci) : g ? wzFociFor(blk, Object.fromEntries(WZ_CATS.map(c => [c, (g.foci[c] || []).length]))) : clone(WZ_DEF[blk]);
   WZ_CATS.forEach(c => { foci[c] = foci[c] || []; });
@@ -296,7 +309,12 @@ function wzMakeBlock(wz, x = {}) {
     gen: { foci: clone(wz.foci), opt: { ...clone(wz.opt), tests, retest }, days: Object.fromEntries(wz.els.map(e => [e.key, e.day])) }
   };
   if (x.season || (old && old.season)) b.season = x.season || old.season;
-  if (wz.opt.maint !== false && wz.blk !== 'recov') { const mo = maintOpts(wz.start, old ? old.id : null); if (mo.length) b.maint = { opts: mo, done: old && old.maint ? old.maint.done || {} : {} }; }
+  if (wz.opt.maint !== false && wz.blk !== 'recov') {
+    /* Re-planning keeps what was chosen in the block view, unless step 4 changed it. */
+    const keep = old && old.maint && !wz.opt.maintSel;
+    const mo = keep ? old.maint.opts : wzMaintSel(wz, old ? old.id : null);
+    if (mo.length || keep) b.maint = { opts: mo, log: old && old.maint ? old.maint.log || [] : [], ...(keep && old.maint.on === false ? { on: false } : {}) };
+  }
   if (isFlexWz(wz.opt)) flexInit(b);
   if (old) P.blocks[P.blocks.indexOf(old)] = b; else P.blocks.push(b);
   return b;
@@ -369,7 +387,7 @@ function wzStep4(wz) {
       ${wz.deload ? `<label class="check"><input type="checkbox" data-chg="wzo" data-k="retest"${o.retest ? ' checked' : ''}><span><b>${esc(t('wz_retest'))}</b><span class="hint">${esc(t('wz_retest_hint'))}</span></span></label>` : ''}
       ${hasHang && (o.tests || o.retest) ? `<label class="check"><input type="checkbox" data-chg="wzo" data-k="etest"${o.etest !== false ? ' checked' : ''}><span><b>${esc(t('wz_etest'))}</b><span class="hint">${esc(t('wz_etest_hint'))}</span></span></label>` : ''}
       <label class="check"><input type="checkbox" data-chg="wzo" data-k="auto"${o.auto ? ' checked' : ''}><span><b>${esc(t('wz_auto'))}</b><span class="hint">${esc(t('wz_auto_hint'))}</span></span></label>` : ''}
-      ${wz.blk !== 'recov' && (!wz.start || maintOpts(wz.start, wz.replace).length) ? `<label class="check"><input type="checkbox" data-chg="wzo" data-k="maint"${o.maint !== false ? ' checked' : ''}><span><b>${esc(t('wz_maint'))}</b><span class="hint">${esc(t('wz_maint_hint'))}${wz.start ? ': ' + esc(maintOpts(wz.start, wz.replace).map(x => wzMaintName(x)).join(', ')) : ''}</span></span></label>` : ''}
+      ${wzMaintHTML(wz)}
       <div class="f"><span class="lbl">${esc(t('wz_sched'))}</span>${seg('sched', ['fix', 'flex'], v => t('wz_sched_' + v))}${hintP(t('wz_sched_' + (o.sched || 'fix') + '_hint'))}</div>
       ${isFlexWz(o) ? '' : `<div class="f"><span class="lbl">${esc(t('wz_avail'))}</span><div class="chips">${[0, 1, 2, 3, 4, 5, 6].map(d => `<button type="button" class="chip" data-act="wzavail" data-d="${d}" aria-pressed="${!!o.avail[d]}">${esc(t('d' + d))}</button>`).join('')}</div>${hintP(t('wz_avail_hint'))}</div>`}
     </div>`;
@@ -571,6 +589,12 @@ Object.assign(CHG, {
     else it[k] = n;
     /* First change: redraw once (keeping the scroll position) so "back to proposal" appears. */
     if (first) { const y = window.scrollY; wzRender(); window.scrollTo(0, y); }
+  },
+  wzmt(el) {
+    const wz = wzPg().wz, k = el.dataset.k;
+    const cur = wzMaintSel(wz, wz.replace).map(maintKey).filter(x => x !== k);
+    if (el.checked) cur.push(k);
+    wz.opt.maintSel = cur;
   },
   wzo(el) {
     const o = wzPg().wz.opt, k = el.dataset.k;

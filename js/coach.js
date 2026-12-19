@@ -124,17 +124,32 @@ function keySess(b) {
   }
   return null;
 }
-/* Key sessions of the last one or two blocks before `start` (each ended at most 3 weeks before the next one). */
-function maintOpts(start, exceptId) {
+/* The blocks right before `start` (each ended at most 3 weeks before the next one), newest first, at most two. */
+function maintPrevBlocks(start, exceptId) {
   const out = []; let cur = start;
-  for (let i = 0; i < 3 && out.length < 2; i++) {
+  for (let i = 0; i < 2; i++) {
     const prev = P.blocks.filter(p => p.id !== exceptId && p.start < cur && blockEnd(p) <= addDays(cur, 7) && blockEnd(p) >= addDays(cur, -21))
       .sort((a, c) => (a.start < c.start ? 1 : -1))[0];
     if (!prev) break;
-    const s = keySess(prev);
-    if (s && !out.some(o => o.type === s.type)) out.push({ b: prev.id, sid: s.id, type: s.type });
-    cur = prev.start;
+    out.push(prev); cur = prev.start;
   }
+  return out;
+}
+const maintKey = o => o.b + ':' + o.sid;
+/* Proposed by default: the key session of each of the last two blocks. */
+function maintOpts(start, exceptId) {
+  const out = [];
+  maintPrevBlocks(start, exceptId).forEach(prev => { const s = keySess(prev); if (s && !out.some(o => o.type === s.type)) out.push({ b: prev.id, sid: s.id, type: s.type }); });
+  return out;
+}
+/* Everything that can be chosen: every training session of those blocks. */
+function maintCands(start, exceptId) {
+  const out = [];
+  maintPrevBlocks(start, exceptId).forEach(prev => prev.sessions.forEach(s => {
+    if (!countable(s) || ['test', 'rest'].includes(typeFam(s.type))) return;
+    if (out.some(o => o.b === prev.id && o.name === sessLabel(s))) return;
+    out.push({ b: prev.id, sid: s.id, type: s.type, name: sessLabel(s), from: prev.name });
+  }));
   return out;
 }
 /* The session to do, as planned in the last regular week of its block, without automatic progression. */
@@ -145,33 +160,39 @@ function maintSess(o) {
   const items = s.items.map(it => { const x = clone(plannedItem(it, prev, lastW).it); delete x.auto; return x; });
   return { id: 'm_' + o.b + '_' + o.sid, type: s.type, name: sessLabel(s), note: s.note || '', items, from: prev.name };
 }
-const maintWeekOf = (b, date) => weekOf(b, date);
-const maintOn = (b, w) => !!(b && b.maint && b.maint.on !== false && b.maint.opts.length && !isTplW(w) && w >= 0 && w < b.weeks && !isDeload(b, w));
-function maintCardHTML(b, w, compact) {
-  if (!maintOn(b, w)) return '';
-  const today = todayStr(), cur = maintWeekOf(b, today), done = (b.maint.done || {})[w];
-  if (compact && done) return '';
+const maintLog = b => (b.maint.log = b.maint.log || []);
+const maintOn = b => !!(b && b.maint && b.maint.on !== false);
+/* Today lies inside the block, so the session can be ticked. */
+const maintNow = b => { const d = todayStr(); return d >= b.start && d < blockStop(b); };
+/* Always visible while the block is planned: a reminder, how often and when is up to you. */
+function maintCardHTML(b, compact) {
+  if (!maintOn(b)) return '';
+  const today = todayStr(), now = maintNow(b), edit = !compact && state.mtEdit === b.id;
+  if (compact && (!now || !b.maint.opts.length)) return '';
   const rows = b.maint.opts.map((o, i) => {
     const m = maintSess(o); if (!m) return '';
-    const isD = done && done.o === i, can = w === cur || isD;
+    const L = maintLog(b).filter(x => x.o === maintKey(o)), last = L[L.length - 1], doneToday = !!last && last.date === today;
     const open = state.mtOpen === b.id + ':' + i;
     const detail = open ? `<div class="items">${m.items.map(it => { const x = itemSummary(it); return `<div class="item"><span><span class="st">${esc(x.t)}</span><span class="sd">${esc(x.d)}</span></span><span></span></div>`; }).join('')}</div>${m.note ? hintP(m.note) : ''}` : '';
-    return `<div class="sess${isD ? ' isdone' : ''}"><span class="bar8" style="background:${TYPE_COLOR[typeFam(m.type)]}"></span>
-      <button type="button" class="open" data-act="mtview" data-b="${b.id}" data-o="${i}"><span class="st">${esc(m.name)}</span><span class="sd">${esc(t('mt_from', { b: m.from }))}${isD ? ' · ' + esc(t('mt_done_' + done.how, { date: dayDate(done.date) })) : ''}</span></button>
-      ${can ? `<button type="button" class="chk" data-act="mtdo" data-b="${b.id}" data-w="${w}" data-o="${i}" aria-pressed="${!!isD}" aria-label="${esc(t('se_done'))}">✓</button>` : '<span></span>'}</div>${detail}`;
+    const stat = L.length ? t('mt_stat', { n: L.length, date: dayDate(last.date) }) + (doneToday ? ' · ' + t('mt_done_' + last.how) : '') : t('mt_never');
+    return `<div class="sess${doneToday ? ' isdone' : ''}"><span class="bar8" style="background:${TYPE_COLOR[typeFam(m.type)]}"></span>
+      <button type="button" class="open" data-act="mtview" data-b="${b.id}" data-o="${i}"><span class="st">${esc(m.name)}</span><span class="sd">${esc(t('mt_from', { b: m.from }))} · ${esc(stat)}</span></button>
+      ${now ? `<button type="button" class="chk" data-act="mtdo" data-b="${b.id}" data-o="${i}" aria-pressed="${doneToday}" aria-label="${esc(t('se_done'))}">✓</button>` : '<span></span>'}</div>${detail}`;
   }).join('');
-  if (!rows) return '';
+  const sel = new Set(b.maint.opts.map(maintKey));
+  const picker = edit ? `<div class="f">${hintP(t('mt_pick_hint'))}${maintCands(b.start, b.id).map(c => `<label class="check"><input type="checkbox" data-chg="mtsel" data-b="${b.id}" data-k="${esc(maintKey(c))}"${sel.has(maintKey(c)) ? ' checked' : ''}><span><b>${esc(c.name)}</b><span class="hint">${esc(t('mt_from', { b: c.from }))}</span></span></label>`).join('') || hintP(t('mt_nocands'))}</div>` : '';
+  if (!rows && !edit && compact) return '';
   return `<div class="${compact ? '' : 'card'}"><div class="row" style="justify-content:space-between"><span class="lbl">${esc(t('mt_title'))}</span>
-    ${compact ? '' : `<button type="button" class="btn ghost small" data-act="mtoff" data-b="${b.id}">${esc(t('mt_off'))}</button>`}</div>
-    ${hintP(t(b.maint.opts.length > 1 ? 'mt_hint2' : 'mt_hint'))}${rows}</div>`;
+    ${compact ? '' : `<span class="row"><button type="button" class="btn ghost small" data-act="mtedit" data-b="${b.id}" aria-pressed="${edit}">${esc(t(edit ? 'mt_editdone' : 'mt_edit'))}</button><button type="button" class="btn ghost small" data-act="mtoff" data-b="${b.id}">${esc(t('mt_off'))}</button></span>`}</div>
+    ${compact ? '' : hintP(t('mt_hint'))}${rows || (edit ? '' : hintP(t('mt_none')))}${picker}</div>`;
 }
 /* Doing the maintenance session today: instead of today's session, in addition, or everything moves back a day. */
-function maintAsk(b, w, i) {
+function maintAsk(b, i) {
   const o = b.maint.opts[i], m = maintSess(o); if (!m) return;
-  const today = todayStr(), flex = isFlex(b);
+  const today = todayStr(), flex = isFlex(b), w = Math.max(0, weekOf(b, today));
   let todays = [];
   if (flex) { const F = b.flex; if (F.next < flexTotal(b) && flexDue(b) <= today) { const a = flexAt(b, F.next); if (a) todays = [a]; } }
-  else { const cw = weekOf(b, today); todays = weekSessions(b, cw).filter(s => countable(s) && s.day === dayIdx(today) && !isDone(today, s.id)).map(s => ({ w: cw, s })); }
+  else { todays = weekSessions(b, w).filter(s => countable(s) && s.day === dayIdx(today) && !isDone(today, s.id)).map(s => ({ w, s })); }
   const names = todays.map(x => sessLabel(x.s)).join(', ');
   const next = flex ? flexAt(b, b.flex.next) : null;
   const dlg = document.createElement('div');
@@ -185,13 +206,13 @@ function maintAsk(b, w, i) {
   const close = how => {
     dlg.remove(); document.removeEventListener('keydown', key);
     if (how === 'no') return;
+    const rec = { date: today, o: maintKey(o), how };
     if (how === 'repl') {
-      if (flex) { const k = b.flex.next; if (flexMark(b, k, today)) b.flex.log[k].repl = true; }
-      else todays.forEach(x => P.done.push({ date: today, sid: x.s.id, iid: null, entryId: null, repl: 'maint' }));
+      if (flex) { const k = b.flex.next; if (flexMark(b, k, today)) { b.flex.log[k].repl = true; rec.k = k; } }
+      else { rec.sids = todays.map(x => x.s.id); todays.forEach(x => P.done.push({ date: today, sid: x.s.id, iid: null, entryId: null, repl: 'maint' })); }
     } else if (how === 'shift') { const due = flexDue(b); b.flex.due = addDays(due > today ? due : today, 1); b.flex.moved = true; }
-    b.maint.done = b.maint.done || {};
-    b.maint.done[w] = { date: today, o: i, how };
-    savePlan(); render(); toast(t('mt_saved'));
+    maintLog(b).push(rec);
+    savePlan(); render(); if (state.tab === 'plan') renderPlan(); toast(t('mt_saved'));
     fbAsk(b, w, m, today);
   };
   const key = e => { if (e.key === 'Escape') close('no'); };
@@ -365,7 +386,7 @@ function reviewPromptHTML() {
 /* Extra parts of the "planned for today" card. */
 function coachTodayHTML() {
   const day = todayStr(), b = flexActive(day) || blockAt(day);
-  const mt = b ? maintCardHTML(b, maintWeekOf(b, day), true) : '';
+  const mt = b ? maintCardHTML(b, true) : '';
   return fbWarnHTML() + reviewPromptHTML() + mt;
 }
 
@@ -398,17 +419,26 @@ Object.assign(ACTS, {
   },
   mtview(el) { const k = el.dataset.b + ':' + el.dataset.o; state.mtOpen = state.mtOpen === k ? null : k; render(); if (state.tab === 'plan') renderPlan(); },
   mtdo(el) {
-    const b = findBlock(el.dataset.b), w = Number(el.dataset.w), i = Number(el.dataset.o); if (!b || !b.maint) return;
-    const d = (b.maint.done || {})[w];
-    if (d && d.o === i) {
-      if (d.how === 'repl' && !isFlex(b)) P.done = P.done.filter(x => !(x.date === d.date && x.repl === 'maint'));
-      delete b.maint.done[w]; savePlan(); render(); if (state.tab === 'plan') renderPlan(); return;
+    const b = findBlock(el.dataset.b), i = Number(el.dataset.o); if (!b || !b.maint) return;
+    const o = b.maint.opts[i]; if (!o) return;
+    const L = maintLog(b), j = L.map(x => x.o === maintKey(o) && x.date === todayStr()).lastIndexOf(true);
+    if (j >= 0) {
+      /* Done today already: ticking again takes it back, including what it replaced. */
+      const d = L[j];
+      if (d.how === 'repl' && isFlex(b) && d.k != null) flexUnmark(b, d.k);
+      if (d.how === 'repl' && d.sids) P.done = P.done.filter(x => !(x.date === d.date && x.repl === 'maint' && d.sids.includes(x.sid)));
+      L.splice(j, 1); savePlan(); render(); if (state.tab === 'plan') renderPlan(); return;
     }
-    if (d) return;
-    maintAsk(b, w, i);
+    maintAsk(b, i);
   },
-  mtoff(el) { const b = findBlock(el.dataset.b); if (!b || !b.maint) return; b.maint.on = false; savePlan(); renderPlan(); toast(t('mt_offdone')); },
-  mton(el) { const b = findBlock(el.dataset.b); if (!b) return; if (!b.maint || !b.maint.opts.length) b.maint = { opts: maintOpts(b.start, b.id), done: (b.maint || {}).done || {} }; b.maint.on = true; savePlan(); renderPlan(); },
+  mtedit(el) { state.mtEdit = state.mtEdit === el.dataset.b ? null : el.dataset.b; renderPlan(); },
+  mtoff(el) { const b = findBlock(el.dataset.b); if (!b || !b.maint) return; b.maint.on = false; state.mtEdit = null; savePlan(); renderPlan(); toast(t('mt_offdone')); },
+  mton(el) {
+    const b = findBlock(el.dataset.b); if (!b) return;
+    if (!b.maint) b.maint = { opts: maintOpts(b.start, b.id), log: [] };
+    b.maint.on = true; if (!b.maint.opts.length) state.mtEdit = b.id;
+    savePlan(); renderPlan();
+  },
   review(el) {
     const id = el.dataset.b;
     if (el.closest('#today')) openPlanAt([{ p: 'review', id }]); else go({ p: 'review', id });
@@ -456,6 +486,13 @@ Object.assign(ACTS, {
   }
 });
 Object.assign(CHG, {
+  mtsel(el) {
+    const b = findBlock(el.dataset.b); if (!b || !b.maint) return;
+    const k = el.dataset.k, c = maintCands(b.start, b.id).find(x => maintKey(x) === k);
+    b.maint.opts = b.maint.opts.filter(o => maintKey(o) !== k);
+    if (el.checked && c) b.maint.opts.push({ b: c.b, sid: c.sid, type: c.type });
+    savePlan(); renderPlan();
+  },
   rvsel(el) {
     const pg = navTop(), id = el.dataset.id;
     pg.sel = (pg.sel || []).filter(x => x !== id);
@@ -488,16 +525,17 @@ Object.assign(I18N.de, {
   fb_h_easy: 'Letztes Mal ({date}) leicht: heute einen Schritt mehr, z. B. eine Sprosse weiter oder ein Satz mehr.',
   s_fb: 'Rückmeldung nach Einheiten', s_fb_l: 'Nach geplanten Einheiten nach Anstrengung und Fingerschmerzen fragen',
   s_fb_hint: 'Passt die automatische Steigerung an, warnt bei zu hoher Belastung und zeigt deine Fingerlast.',
-  mt_title: 'Erhaltung (optional)', mt_hint: 'Einmal pro Woche, an keinem festen Tag: hält, was du im letzten Block aufgebaut hast. Abhaken, wenn du sie machst.',
-  mt_hint2: 'Einmal pro Woche eine davon, an keinem festen Tag: hält, was du in den letzten Blöcken aufgebaut hast.',
-  mt_from: 'aus {b}', mt_off: 'Ausblenden', mt_offdone: 'Erhaltung für diesen Block ausgeblendet.', mt_on: 'Erhaltungseinheit anzeigen',
+  mt_title: 'Erhaltung (optional)', mt_hint: 'Einheiten aus den letzten Blöcken, damit Aufgebautes nicht verloren geht. Ob und wie oft du sie einbaust, entscheidest du. Abhaken, wenn du eine gemacht hast.',
+  mt_stat: '{n}× gemacht, zuletzt {date}', mt_never: 'noch nicht gemacht', mt_edit: 'Anpassen', mt_editdone: 'Fertig',
+  mt_pick_hint: 'Wähle, welche Einheiten aus den letzten Blöcken hier zur Erinnerung stehen sollen.', mt_nocands: 'Keine passenden Einheiten in den letzten Blöcken.', mt_none: 'Keine Einheit ausgewählt. Über „Anpassen“ wählen.',
+  mt_from: 'aus {b}', mt_off: 'Ausblenden', mt_offdone: 'Erhaltung für diesen Block ausgeblendet.', mt_on: 'Erhaltung anzeigen',
   mt_ask_t: '{s} heute gemacht?', mt_repl: 'Statt der heutigen Einheit', mt_repl_d: '{s} gilt damit als erledigt.',
   mt_extra: 'Zusätzlich', mt_extra_d: 'Der Plan bleibt, wie er ist.',
   mt_shift: 'Alles verschiebt sich nach hinten', mt_shift_d: '{s} und alles danach rücken einen Tag nach hinten.',
   mt_fix_hint: 'Bei festen Wochentagen kann sich der Plan nicht verschieben. Dafür gibt es die festen Abstände.',
-  mt_saved: 'Erhaltung eingetragen', mt_done_repl: 'statt Einheit am {date}', mt_done_extra: 'zusätzlich am {date}', mt_done_shift: 'am {date}, Plan verschoben',
-  mt_repl_pill: 'ersetzt', wz_maint: 'Erhaltungseinheit aus den letzten Blöcken',
-  wz_maint_hint: 'Die Schlüsseleinheit der letzten ein bis zwei Blöcke einmal pro Woche als freie Einheit, damit Aufgebautes nicht verloren geht.',
+  mt_saved: 'Erhaltung eingetragen', mt_done_repl: 'heute statt einer Einheit', mt_done_extra: 'heute zusätzlich', mt_done_shift: 'heute, Plan verschoben',
+  mt_repl_pill: 'ersetzt', wz_maint: 'Erhaltung aus den letzten Blöcken',
+  wz_maint_hint: 'Einheiten aus den letzten ein bis zwei Blöcken stehen im Block zur Erinnerung, ohne festen Tag und ganz optional. Vorausgewählt ist die Schlüsseleinheit, im Block jederzeit änderbar.',
   rv_title: 'Rückblick: {name}', rv_adh: '{d} von {n} Einheiten erledigt ({p} %)', rv_skip: '{n} übersprungen',
   rv_fb: '{n} Rückmeldungen: {e}× leicht, {o}× passend, {h}× hart, {x}× zu hart, {p}× Fingerschmerzen', rv_nofb: 'Keine Rückmeldungen zu den Einheiten.',
   rv_tests: 'Tests', rv_maxhang: 'Max Hang', rv_one: 'Nur ein Test: {v}', rv_notests: 'In diesem Block wurden keine Tests eingetragen.',
@@ -544,16 +582,17 @@ Object.assign(I18N.en, {
   fb_h_easy: 'Last time ({date}) easy: one step more today, e.g. one rung further or one more set.',
   s_fb: 'Feedback after sessions', s_fb_l: 'Ask for effort and finger pain after planned sessions',
   s_fb_hint: 'Adjusts the automatic progression, warns about too much load and shows your finger load.',
-  mt_title: 'Maintenance (optional)', mt_hint: 'Once a week, on no fixed day: keeps what you built in the last block. Tick it when you do it.',
-  mt_hint2: 'Once a week one of these, on no fixed day: keeps what you built in the last blocks.',
-  mt_from: 'from {b}', mt_off: 'Hide', mt_offdone: 'Maintenance hidden for this block.', mt_on: 'Show maintenance session',
+  mt_title: 'Maintenance (optional)', mt_hint: 'Sessions from the last blocks so what you built is not lost. Whether and how often you fit them in is up to you. Tick one when you did it.',
+  mt_stat: 'done {n}×, last {date}', mt_never: 'not done yet', mt_edit: 'Adjust', mt_editdone: 'Done',
+  mt_pick_hint: 'Choose which sessions from the last blocks stay here as a reminder.', mt_nocands: 'No suitable sessions in the last blocks.', mt_none: 'No session chosen. Pick some with “Adjust”.',
+  mt_from: 'from {b}', mt_off: 'Hide', mt_offdone: 'Maintenance hidden for this block.', mt_on: 'Show maintenance',
   mt_ask_t: 'Did {s} today?', mt_repl: 'Instead of today’s session', mt_repl_d: '{s} counts as done.',
   mt_extra: 'In addition', mt_extra_d: 'The plan stays as it is.',
   mt_shift: 'Everything moves back', mt_shift_d: '{s} and everything after move back one day.',
   mt_fix_hint: 'With fixed weekdays the plan cannot move. Fixed gaps can.',
-  mt_saved: 'Maintenance logged', mt_done_repl: 'instead of a session on {date}', mt_done_extra: 'in addition on {date}', mt_done_shift: 'on {date}, plan moved',
-  mt_repl_pill: 'replaced', wz_maint: 'Maintenance session from the last blocks',
-  wz_maint_hint: 'The key session of the last one or two blocks once a week as a free session, so what you built is not lost.',
+  mt_saved: 'Maintenance logged', mt_done_repl: 'today instead of a session', mt_done_extra: 'today in addition', mt_done_shift: 'today, plan moved',
+  mt_repl_pill: 'replaced', wz_maint: 'Maintenance from the last blocks',
+  wz_maint_hint: 'Sessions from the last one or two blocks stay in the block as a reminder, on no fixed day and fully optional. The key session is preselected; you can change it in the block at any time.',
   rv_title: 'Review: {name}', rv_adh: '{d} of {n} sessions done ({p} %)', rv_skip: '{n} skipped',
   rv_fb: '{n} feedbacks: {e}× easy, {o}× right, {h}× hard, {x}× too hard, {p}× finger pain', rv_nofb: 'No feedback on the sessions.',
   rv_tests: 'Tests', rv_maxhang: 'Max hang', rv_one: 'Only one test: {v}', rv_notests: 'No tests were logged in this block.',
