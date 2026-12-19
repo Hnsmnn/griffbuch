@@ -4,6 +4,17 @@
    (all ids count as seen); the dev and the real app remember separately. */
 const NEWS = [
   {
+    id: 4, date: '2026-12-19',
+    de: [
+      ['Vorziehen, Rest nach hinten', 'Bei festen Abständen kannst du eine spätere Einheit vorziehen, ohne etwas zu überspringen: Alles, was eigentlich dran wäre, rückt nach hinten.'],
+      ['Pausen gehören zur Einheit', 'Ziehst du eine Einheit vor oder tauschst sie, nimmt sie ihre eigene Pause mit, auch an einem Ruhetag.']
+    ],
+    en: [
+      ['Pull forward, rest moves back', 'With fixed gaps you can pull a later session forward without skipping anything: everything that was due moves back.'],
+      ['Rest belongs to the session', 'When you pull a session forward or swap it, it takes its own rest along, even on a rest day.']
+    ]
+  },
+  {
     id: 3, date: '2026-12-19',
     de: [
       ['Rückmeldung nach Einheiten', 'Nach einer geplanten Einheit fragt Edgework kurz nach Anstrengung und Fingerschmerzen. Die automatische Steigerung passt sich an, bei zu hoher Belastung gibt es eine Warnung. Abschaltbar in den Einstellungen.'],
