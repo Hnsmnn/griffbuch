@@ -31,7 +31,7 @@ function boardImport(data) {
     if (have.has(ext)) { dupes++; return; }
     const diff = bsFontDiff(a.grade);
     if (diff == null) { bad++; return; }
-    const note = [a.angle != null ? a.angle + '°' : '', a.mirror ? t('bs_mirror') : ''].filter(Boolean).join(' · ');
+    const note = a.mirror ? t('bs_mirror') : '';
     const tries = Number(a.tries) > 0 ? Math.round(Number(a.tries)) : null;
     const e = {
       id: newId(), type: 'ascent', ts: new Date(a.date + 'T12:00:00').getTime(), kind: 'board', env: 'gym',
@@ -39,6 +39,7 @@ function boardImport(data) {
       diff, grade: FONT[diff], ext
     };
     if (tries != null) e.attempts = tries;
+    if (Number.isFinite(Number(a.angle)) && a.angle !== null) e.angle = Number(a.angle);
     have.add(ext); fresh.push(e);
   });
   if (fresh.length) {
@@ -85,12 +86,18 @@ setTimeout(bsReceiveShared, 300);
 Object.assign(I18N.de, {
   bs_title: 'Board-Boulder übernommen', bs_new: '{n} neue Boulder', bs_dupes: '{n} schon vorhanden', bs_bad: '{n} ohne passenden Grad übersprungen',
   bs_show: 'Im Verlauf ansehen', bs_mirror: 'gespiegelt',
+  ang_all: 'Alle Winkel', angle: 'Winkel', ph_angle: 'z. B. 40', m_pts_sess: 'Kletterpunkte pro Session',
+  lvl_hint_board: 'Niveau = Ø deiner {n} schwersten Boulder pro Session. Jeder Punkt ist eine Board-Session, so siehst du den Vergleich von Session zu Session.',
+  pts_hint_board: 'Kletterpunkte pro Session: Jede Gradstufe zählt {f}-mal so viel wie die darunter, ein Flash eine halbe Stufe mehr. Zeigt, wie viel du in einer Session geschafft hast.',
   bs_s_title: 'Board-Sync (Android)', bs_s_dl: 'Helfer-App laden', bs_s_more: 'Anleitung',
   bs_s_hint: 'Die Helfer-App holt geschaffte Boulder aus Kilter, Tension und Moonboard und schickt sie über das Teilen-Menü an Edgework. Edgework muss dafür über Chrome installiert sein.'
 });
 Object.assign(I18N.en, {
   bs_title: 'Board boulders added', bs_new: '{n} new boulders', bs_dupes: '{n} already there', bs_bad: '{n} skipped without a matching grade',
   bs_show: 'Show in history', bs_mirror: 'mirrored',
+  ang_all: 'All angles', angle: 'Angle', ph_angle: 'e.g. 40', m_pts_sess: 'Climbing points per session',
+  lvl_hint_board: 'Level = average of your {n} hardest boulders per session. Every point is one board session, so you compare session to session.',
+  pts_hint_board: 'Climbing points per session: each grade step counts {f}× the one below, a flash half a step more. Shows how much you got done in a session.',
   bs_s_title: 'Board sync (Android)', bs_s_dl: 'Get helper app', bs_s_more: 'Guide',
   bs_s_hint: 'The helper app fetches sent boulders from Kilter, Tension and Moonboard and passes them to Edgework through the share menu. Edgework has to be installed through Chrome for this.'
 });

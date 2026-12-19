@@ -204,6 +204,7 @@ const state = {
   entries: [], prefilled: false,
   tab: 'log', prevTab: 'log', lastLogTab: 'log', logType: 'hang', histFilter: 'all',
   progType: 'hang', progCat: { hang: null, kraft: null, ascent: null, plan: null },
+  progBoard: null, progAngle: 'all',
   progMetrics: { hang: ['edge', 'hangt'], kraft: ['kg', 'reps'], ascent: ['level', 'pts'] }, progLayout: 'together',
   pyrPeriod: 'all', views: {},
   planNav: [{ p: 'season' }], planLink: null

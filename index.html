@@ -59,6 +59,7 @@
       <button type="button" data-lt="session" aria-pressed="false" data-i="t_sess">Session</button>
     </div>
     <div class="planlink" id="planlink" hidden><span id="planlink-t"></span><button type="button" id="planlink-x" data-ial="plan_unlink" aria-label="×">×</button></div>
+    <div class="planlink" id="editbar" hidden><span id="editbar-t"></span><button type="button" id="editbar-x" data-ial="edit_cancel" aria-label="×">×</button></div>
 
     <form class="card" id="f-hang" novalidate>
       <h2 data-i="h_title">Hangboard-Einheit</h2>
@@ -137,6 +138,7 @@
         </div>
         <label class="f"><span data-i="name">Name</span><span class="hint" data-i="optional">optional</span><input id="a-name" data-iph="ph_name" autocomplete="off"></label>
         <label class="f"><span id="a-area-l" data-i="area">Gebiet</span><span class="hint" data-i="optional">optional</span><input id="a-area" list="arealist" data-iph="ph_area" autocomplete="off"></label>
+        <label class="f" id="a-angle-f" hidden><span data-i="angle">Winkel</span><span class="hint">°, optional</span><input id="a-angle" type="number" inputmode="numeric" min="0" max="70" step="5" data-iph="ph_angle"></label>
         <label class="f full"><span data-i="note">Notiz</span><textarea id="a-note" data-iph="optional"></textarea></label>
       </div>
       <datalist id="arealist"></datalist>

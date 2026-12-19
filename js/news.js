@@ -12,7 +12,9 @@ const NEWS = [
       ['Erhaltung', 'Einheiten aus den letzten Blöcken stehen zur Erinnerung im Block, ohne festen Tag und ganz optional. Welche, wählst du selbst.'],
       ['Ausdauertest und Lifts', 'Repeater-Test am Hangboard beim Test und Re-Test. Neue Griffart „Lift“ ohne Körpergewicht.'],
       ['Mehr Einheiten', 'Koordination & Flash, Board-Kraftausdauer, Onsight-Training, Rumpf, und eigene Einheiten aus deinem Plan.'],
-      ['Board-Sync (Android)', 'Eine Helfer-App holt geschaffte Boulder aus Kilter, Tension und Moonboard und schickt sie an Edgework. Zu finden in den Einstellungen.']
+      ['Board-Sync (Android)', 'Eine Helfer-App holt geschaffte Boulder aus Kilter, Tension und Moonboard und schickt sie an Edgework. Zu finden in den Einstellungen.'],
+      ['Board-Fortschritt pro Session', 'Bei Board-Bouldern zeigen Niveau und Kletterpunkte jede Session einzeln, getrennt nach Board und Winkel. Der Winkel lässt sich beim Eintragen angeben.'],
+      ['Einträge bearbeiten', 'Im Verlauf hat jeder Eintrag jetzt „Bearbeiten“.']
     ],
     en: [
       ['Feedback after sessions', 'After a planned session Edgework briefly asks for effort and finger pain. The automatic progression adapts, and you get a warning if the load is too high. Can be switched off in the settings.'],
@@ -21,7 +23,9 @@ const NEWS = [
       ['Maintenance', 'Sessions from the last blocks stay in the block as a reminder, on no fixed day and fully optional. You choose which.'],
       ['Endurance test and lifts', 'Repeater test on the hangboard at test and retest. New grip “Lift” without body weight.'],
       ['More sessions', 'Coordination & flash, board power endurance, onsight training, core, and your own sessions from your plan.'],
-      ['Board sync (Android)', 'A helper app fetches sent boulders from Kilter, Tension and Moonboard and passes them to Edgework. See the settings.']
+      ['Board sync (Android)', 'A helper app fetches sent boulders from Kilter, Tension and Moonboard and passes them to Edgework. See the settings.'],
+      ['Board progress per session', 'For board boulders, level and climbing points show every session on its own, split by board and angle. You can enter the angle when logging.'],
+      ['Edit entries', 'Every entry in the history now has “Edit”.']
     ]
   },
   {

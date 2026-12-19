@@ -27,12 +27,15 @@ function setLogType(type) {
   $$('[data-lt]').forEach(b => b.setAttribute('aria-pressed', b.dataset.lt === type));
   Object.entries(LOG_FORMS).forEach(([k, sel]) => { $(sel).hidden = k !== type; });
   renderPlanLink();
+  if (typeof renderEditBar === 'function') renderEditBar();
 }
 $$('[data-lt]').forEach(b => b.addEventListener('click', () => setLogType(b.dataset.lt)));
 
 function resetDates() { ['#h-date', '#k-date', '#a-date', '#ss-date'].forEach(id => { $(id).value = todayStr(); }); }
 
 async function saveEntry(entry, errEl) {
+  const old = state.editing && state.editing.type === entry.type ? state.entries.find(x => x.id === state.editing.id) : null;
+  if (old) return updateEntry(old, entry, errEl);
   try {
     await saveRecord(entry);
     toast(t('saved'));
@@ -43,6 +46,63 @@ async function saveEntry(entry, errEl) {
     return false;
   }
 }
+/* ---------- editing an entry from the history ----------
+   The matching form is filled with the entry; saving replaces it (same id, same time if the day stays). */
+function updateEntry(old, entry, errEl) {
+  const next = { ...entry, id: old.id, ts: dateKey(entry.ts) === dateKey(old.ts) ? old.ts : entry.ts };
+  if (old.ext) next.ext = old.ext;
+  const i = state.entries.indexOf(old);
+  state.entries[i] = next;
+  if (!persist()) { state.entries[i] = old; errEl.textContent = t('quota'); return false; }
+  endEdit(true);
+  toast(t('edit_saved'));
+  showTab('hist');
+  return true;
+}
+function editEntry(e) {
+  state.planLink = null;
+  state.editing = { id: e.id, type: e.type };
+  const day = dateKey(e.ts);
+  if (e.type === 'hang') {
+    applyHangFull(e); hangPrefillNote(null);
+    $('#h-date').value = day; $('#h-rpe').value = e.rpe || ''; $('#h-note').value = e.note || ''; $('#h-test').checked = !!e.test;
+  } else if (e.type === 'kraft') {
+    $('#k-ex').value = e.ex; setKraftSets(e.sets); $('#k-bw').value = e.bw || ''; kraftPrefillNote(null);
+    setKraftTest(!!e.test); if (e.test) $('#k-bwex').checked = !!e.bwex;
+    $('#k-date').value = day; $('#k-note').value = e.note || '';
+  } else if (e.type === 'ascent') {
+    applyAscent(e, true); setAttempts(e.attempts != null ? e.attempts : null); $('#a-flash').checked = !!e.flash;
+    $('#a-prefill').textContent = ''; $('#a-date').value = day; $('#a-note').value = e.note || '';
+  } else {
+    fillSessTypes(); $('#ss-type').value = e.stype; $('#ss-dur').value = e.dur || ''; $('#ss-rpe').value = e.rpe || '';
+    $('#ss-desc').value = e.desc || ''; $('#ss-note').value = e.note || ''; $('#ss-date').value = day;
+  }
+  setLogType(e.type);
+  showTab('log');
+  window.scrollTo(0, 0);
+}
+function endEdit(saved) {
+  const ed = state.editing; if (!ed) return;
+  state.editing = null;
+  if (ed.type === 'hang') { $('#h-note').value = ''; $('#h-rpe').value = ''; $('#h-test').checked = false; }
+  else if (ed.type === 'kraft') { $('#k-note').value = ''; setKraftTest(false); }
+  else if (ed.type === 'ascent') { $('#a-name').value = ''; $('#a-note').value = ''; setAttempts(null); }
+  else ['#ss-dur', '#ss-rpe', '#ss-desc', '#ss-note'].forEach(id => { $(id).value = ''; });
+  resetDates();
+  renderEditBar();
+  if (!saved) toast(t('edit_cancelled'));
+}
+function renderEditBar() {
+  const ed = state.editing, show = !!ed && ed.type === state.logType;
+  $('#editbar').hidden = !show;
+  if (show) { const e = state.entries.find(x => x.id === ed.id); $('#editbar-t').textContent = t('edit_bar', { date: e ? dayDate(dateKey(e.ts)) : '' }); }
+  Object.entries(LOG_FORMS).forEach(([k, sel]) => {
+    const b = $(sel + ' [type="submit"]');
+    b.textContent = ed && ed.type === k ? t('edit_save') : t(b.dataset.i);
+  });
+}
+$('#editbar-x').addEventListener('click', () => endEdit(false));
+
 function fillBw(force) { if (!S.bw) return; ['#h-bw', '#k-bw'].forEach(id => { if (force || !$(id).value) $(id).value = S.bw; }); }
 
 /* Banner shown while the open form was filled from a planned session. */
@@ -217,6 +277,7 @@ function buildGradeSelect(pick) {
 const BOARDS = ['Kilterboard', 'Moonboard', 'Tensionboard'];
 function renderBoardChips() {
   const box = $('#a-boards'); box.hidden = asc.kind !== 'board';
+  $('#a-angle-f').hidden = asc.kind !== 'board';
   const cur = $('#a-area').value.trim().toLowerCase();
   box.innerHTML = BOARDS.map(n => `<button type="button" class="chip" data-board="${esc(n)}" aria-pressed="${n.toLowerCase() === cur}">${esc(n)}</button>`).join('');
 }
@@ -269,7 +330,7 @@ function fillAreaList() {
 }
 function applyAscent(e, withName) {
   setAsc(e.kind, e.env || 'rock', e);
-  $('#a-area').value = e.area || ''; renderBoardChips();
+  $('#a-area').value = e.area || ''; $('#a-angle').value = e.kind === 'board' && ascAngle(e) != null ? ascAngle(e) : ''; renderBoardChips();
   if (withName) $('#a-name').value = e.name || '';
 }
 $('#f-asc').addEventListener('submit', async ev => {
@@ -285,6 +346,7 @@ $('#f-asc').addEventListener('submit', async ev => {
   if (sc.numeric) { entry.gnum = v; entry.gym = 'g1'; entry.grade = String(v); }
   else { entry.diff = sc.toDiff(v); entry.grade = (asc.kind === 'route' ? FR : FONT)[entry.diff]; }
   if (asc.att != null) entry.attempts = asc.att;
+  if (asc.kind === 'board' && num('#a-angle') != null) entry.angle = num('#a-angle');
   if (await saveEntry(entry, err)) {
     $('#a-name').value = ''; $('#a-note').value = ''; setAttempts(null); $('#a-prefill').textContent = '';
   }
@@ -378,7 +440,7 @@ function describe(e) {
     const g = gradeText(e);
     return {
       t: `${e.name || t(e.kind)} · ${g}${e.flash ? ' · ' + t('flash') : ''}`,
-      d: [t(e.kind) + ' ' + g, e.kind === 'board' ? '' : t(e.env === 'gym' ? 'gym' : 'rock'), e.flash ? t('flash') : (e.attempts ? attStr(e.attempts) : ''), e.area].filter(Boolean).join(' · ')
+      d: [t(e.kind) + ' ' + g, e.kind === 'board' ? '' : t(e.env === 'gym' ? 'gym' : 'rock'), e.flash ? t('flash') : (e.attempts ? attStr(e.attempts) : ''), e.area, e.kind === 'board' && ascAngle(e) != null ? ascAngle(e) + '°' : ''].filter(Boolean).join(' · ')
     };
   }
   const tag = e.test ? t('test_tag') + ' · ' : '';
@@ -433,12 +495,14 @@ function renderHist() {
   box.innerHTML = groups.map(g => `<div class="day"><h3>${esc(new Date(g.k + 'T12:00:00').toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))}</h3>
     ${g.items.map(e => { const x = describe(e); return `<div class="entry ${e.type}"><span class="tag"></span><div>
       <div class="t">${esc(x.t)}</div><div class="d">${esc(x.d)}</div>${e.note ? `<div class="note">${esc(e.note)}</div>` : ''}
-      <div class="acts"><button type="button" data-again="${esc(e.id)}">${esc(t('again'))}</button>${e.type !== 'ascent' ? `<button type="button" data-toplan="${esc(e.id)}">${esc(t('to_plan'))}</button>` : ''}<button type="button" data-del="${esc(e.id)}">${esc(t('del'))}</button></div>
+      <div class="acts"><button type="button" data-edit="${esc(e.id)}">${esc(t('edit'))}</button><button type="button" data-again="${esc(e.id)}">${esc(t('again'))}</button>${e.type !== 'ascent' ? `<button type="button" data-toplan="${esc(e.id)}">${esc(t('to_plan'))}</button>` : ''}<button type="button" data-del="${esc(e.id)}">${esc(t('del'))}</button></div>
     </div></div>`; }).join('')}</div>`).join('');
 }
 $('#hist').addEventListener('click', async ev => {
   const again = ev.target.closest('[data-again]'), del = ev.target.closest('[data-del]'), toplan = ev.target.closest('[data-toplan]');
-  if (again) { const e = state.entries.find(x => x.id === again.dataset.again); if (e) prefill(e); }
+  const edit = ev.target.closest('[data-edit]');
+  if (edit) { const e = state.entries.find(x => x.id === edit.dataset.edit); if (e) editEntry(e); return; }
+  if (again) { const e = state.entries.find(x => x.id === again.dataset.again); if (e) { if (state.editing) endEdit(true); prefill(e); } }
   if (toplan) openPlanFromEntry(toplan.dataset.toplan);
   if (del) {
     if (!del.classList.contains('armed')) {
@@ -446,6 +510,7 @@ $('#hist').addEventListener('click', async ev => {
       setTimeout(() => { del.classList.remove('armed'); del.textContent = t('del'); }, 3500);
       return;
     }
+    if (state.editing && state.editing.id === del.dataset.del) endEdit(true);
     try { await removeRecord(del.dataset.del); toast(t('deleted')); } catch (e) { toast(t('del_fail')); }
   }
 });
@@ -1088,10 +1153,11 @@ function renderProg() {
 }
 
 /* ---------- progress: ascents ---------- */
-function ascentMetrics(sc) {
+function ascentMetrics(sc, board) {
+  const wk = !board;
   return {
-    level: { label: t('m_level'), unit: t('u_grade'), d: 1, int: true, weekly: true, tick: sc.numeric ? (v => fmt(v, 1)) : sc.label },
-    pts: { label: t('m_pts'), unit: t('u_pts'), d: 0, weekly: true },
+    level: { label: t('m_level'), unit: t('u_grade'), d: 1, int: true, weekly: wk, tick: sc.numeric ? (v => fmt(v, 1)) : sc.label },
+    pts: { label: t(board ? 'm_pts_sess' : 'm_pts'), unit: t('u_pts'), d: 0, weekly: wk },
     grade: { label: t('m_grade'), unit: t('u_grade'), d: 0, int: true, tick: sc.label },
     flash: { label: t('m_flash'), unit: t('u_grade'), d: 0, int: true, tick: sc.label },
     att: { label: t('m_att'), unit: t('u_att'), d: 1, lower: true },
@@ -1176,6 +1242,8 @@ function pyramidSVG(sc, list) {
   const minW = W > 340 ? ` style="min-width:${W}px"` : '';
   return `<div class="tbl"><svg class="chart" viewBox="0 0 ${W} ${H}"${minW} role="img" aria-label="${esc(t('pyramid'))}">${s}</svg></div>`;
 }
+/* Board angle: own field, or "40°" in the note (older imports). */
+const ascAngle = e => (e.angle != null ? Number(e.angle) : (m => (m ? Number(m[1]) : null))(/(\d{1,2})°/.exec(e.note || '')));
 const ASC_CATS = [['boulder', 'rock'], ['boulder', 'gym'], ['board', 'gym'], ['route', 'rock'], ['route', 'gym']];
 function renderAscentProg() {
   const card = $('#prog-card');
@@ -1188,9 +1256,26 @@ function renderAscentProg() {
   state.progCat.ascent = cat;
   const [kind, env] = cat.split('|');
   const sc = catScale(kind, env);
-  const ms = ascentMetrics(sc);
+  const board = kind === 'board';
+  const ms = ascentMetrics(sc, board);
   const sel = state.progMetrics.ascent.filter(k => ms[k]);
-  const listAll = all.filter(e => e.kind === kind && e.env === env).sort((a, b) => a.ts - b.ts);
+  let listAll = all.filter(e => e.kind === kind && e.env === env).sort((a, b) => a.ts - b.ts);
+  /* Boards: one board and one angle at a time, as grades are not comparable across them. */
+  let boardChips = '';
+  if (board) {
+    const bc = {};
+    listAll.forEach(e => { const n = e.area || '–'; bc[n] = (bc[n] || 0) + 1; });
+    const names = Object.keys(bc).sort((a, z) => bc[z] - bc[a]);
+    if (!names.includes(state.progBoard)) state.progBoard = names[0];
+    listAll = listAll.filter(e => (e.area || '–') === state.progBoard);
+    const ac = {};
+    listAll.forEach(e => { const a = ascAngle(e); if (a != null) ac[a] = (ac[a] || 0) + 1; });
+    const angles = Object.keys(ac).map(Number).sort((a, z) => a - z);
+    if (state.progAngle !== 'all' && !angles.includes(state.progAngle)) state.progAngle = 'all';
+    if (state.progAngle !== 'all') listAll = listAll.filter(e => ascAngle(e) === state.progAngle);
+    boardChips = (names.length > 1 ? `<div class="chips">${names.map(n => `<button type="button" class="chip" data-aboard="${esc(n)}" aria-pressed="${n === state.progBoard}">${esc(n)} <small>${bc[n]}</small></button>`).join('')}</div>` : '')
+      + (angles.length > 1 ? `<div class="chips"><button type="button" class="chip" data-aang="all" aria-pressed="${state.progAngle === 'all'}">${esc(t('ang_all'))}</button>${angles.map(a => `<button type="button" class="chip" data-aang="${a}" aria-pressed="${a === state.progAngle}">${a}° <small>${ac[a]}</small></button>`).join('')}</div>` : '');
+  }
   const list = listAll.filter(e => sc.value(e) != null);
   const hidden = listAll.length - list.length;
 
@@ -1204,6 +1289,7 @@ function renderAscentProg() {
     const at = d.items.filter(e => e.attempts).map(e => e.attempts);
     run += d.items.length;
     d.v = { grade: Math.max(...gi), flash: fi.length ? Math.max(...fi) : null, att: at.length ? avg(at) : null, count: d.items.length, total: run };
+    if (board) { d.v.level = avg(gi.slice().sort((a, z) => z - a).slice(0, S.lvl.top)); d.v.pts = d.items.reduce((a, e) => a + ascPoints(e, kind), 0); }
   });
   const weekly = sel.some(k => ms[k] && ms[k].weekly) ? ascentWeekly(list, kind, sc) : [];
   const dayStarts = segStarts(days.map(d => d.x));
@@ -1218,12 +1304,13 @@ function renderAscentProg() {
   const lvlCfg = sel.includes('level')
     ? `<div class="lbl">${esc(t('lvl_cfg'))}</div>
        <div class="row" style="flex-wrap:nowrap">${stepper('top', S.lvl.top)}<span style="flex:1;min-width:0">${esc(t('lvl_top'))}</span></div>
-       <div class="row" style="flex-wrap:nowrap">${stepper('weeks', S.lvl.weeks)}<span style="flex:1;min-width:0">${esc(t('lvl_weeks'))}</span></div>
-       ${hintP(t('lvl_hint', { n: S.lvl.top, w: S.lvl.weeks }))}` : '';
+       ${board ? hintP(t('lvl_hint_board', { n: S.lvl.top })) : `<div class="row" style="flex-wrap:nowrap">${stepper('weeks', S.lvl.weeks)}<span style="flex:1;min-width:0">${esc(t('lvl_weeks'))}</span></div>
+       ${hintP(t('lvl_hint', { n: S.lvl.top, w: S.lvl.weeks }))}`}` : '';
+  /* Boards: points per session, no averaging over weeks. */
   const ptsHint = sel.includes('pts')
-    ? `<div class="lbl">${esc(t('pts_cfg'))}</div>
+    ? (board ? hintP(t('pts_hint_board', { f: fmt(1.25, 2) })) : `<div class="lbl">${esc(t('pts_cfg'))}</div>
        <div class="row" style="flex-wrap:nowrap">${stepper('ptsWeeks', S.lvl.ptsWeeks)}<span style="flex:1;min-width:0">${esc(t('lvl_weeks'))}</span></div>
-       ${hintP(t('pts_hint', { f: fmt(sc.numeric ? 1.5 : 1.25, 2) }))}` : '';
+       ${hintP(t('pts_hint', { f: fmt(sc.numeric ? 1.5 : 1.25, 2) }))}`) : '';
 
   const catChips = ASC_CATS.filter(([k, e]) => counts[k + '|' + e]).map(([k, e]) => `<button type="button" class="chip" data-acat="${k}|${e}" aria-pressed="${k + '|' + e === cat}">${esc(t(k))}${k === 'board' ? '' : ' · ' + esc(t(e))} <small>${counts[k + '|' + e]}</small></button>`).join('');
   let chart;
@@ -1258,11 +1345,13 @@ function renderAscentProg() {
     : emptyBox(t('no_asc_period'));
 
   card.innerHTML = `<h2>${esc(t('prog'))}</h2>
-    <div class="lbl">${esc(t('p_type'))}</div><div class="chips">${catChips}</div>
+    <div class="lbl">${esc(t('p_type'))}</div><div class="chips">${catChips}</div>${boardChips}
     ${hintP(sc.title)}${hidden ? hintP(t('other_scale', { n: hidden })) : ''}
     <div class="lbl">${esc(t('p_values_asc'))}</div><div class="chips">${metricChipsHTML(ms, sel, 'data-ametric')}</div>${chart}
     <h2 style="margin-top:10px">${esc(t('pyramid'))}</h2><div class="chips">${perChips}</div>${pyr}`;
   $$('[data-acat]', card).forEach(b => b.addEventListener('click', () => { state.progCat.ascent = b.dataset.acat; renderProg(); }));
+  $$('[data-aboard]', card).forEach(b => b.addEventListener('click', () => { state.progBoard = b.dataset.aboard; state.progAngle = 'all'; renderProg(); }));
+  $$('[data-aang]', card).forEach(b => b.addEventListener('click', () => { state.progAngle = b.dataset.aang === 'all' ? 'all' : Number(b.dataset.aang); renderProg(); }));
   $$('[data-ametric]', card).forEach(b => b.addEventListener('click', () => toggleMetric('ascent', b.dataset.ametric)));
   $$('[data-layout]', card).forEach(b => b.addEventListener('click', () => { state.progLayout = b.dataset.layout; renderProg(); }));
   $$('[data-per]', card).forEach(b => b.addEventListener('click', () => { state.pyrPeriod = b.dataset.per; renderProg(); }));
@@ -1434,4 +1523,13 @@ Object.assign(I18N.en, {
   bk_due: 'Your last backup is {n} days old.', bk_due_never: 'You have not saved a backup yet.',
   bk_due_hint: 'Your data lives only on this phone. Save or share a backup, e.g. by email to yourself.',
   bk_later: 'Later'
+});
+
+Object.assign(I18N.de, {
+  edit: 'Bearbeiten', edit_save: 'Änderung speichern', edit_saved: 'Änderung gespeichert', edit_cancelled: 'Bearbeiten abgebrochen',
+  edit_bar: 'Du bearbeitest den Eintrag vom {date}', edit_cancel: 'Bearbeiten abbrechen'
+});
+Object.assign(I18N.en, {
+  edit: 'Edit', edit_save: 'Save changes', edit_saved: 'Changes saved', edit_cancelled: 'Editing cancelled',
+  edit_bar: 'You are editing the entry from {date}', edit_cancel: 'Cancel editing'
 });
