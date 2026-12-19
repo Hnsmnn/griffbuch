@@ -4,10 +4,10 @@
 // The real app and the test copy share one origin, so each cache name carries its scope
 // and a service worker only ever clears its own old caches.
 const SCOPE = self.registration.scope;
-const CACHE = 'griffbuch-v18@' + SCOPE;
+const CACHE = 'griffbuch-v19@' + SCOPE;
 const ASSETS = [
   './', './index.html', './css/app.css',
-  './js/i18n.js', './js/core.js', './js/icon.js', './js/logbook.js', './js/plan.js', './js/wizard.js', './js/flex.js', './js/season.js', './js/news.js', './js/coach.js', './js/app.js',
+  './js/i18n.js', './js/core.js', './js/icon.js', './js/logbook.js', './js/plan.js', './js/wizard.js', './js/flex.js', './js/season.js', './js/news.js', './js/coach.js', './js/boardsync.js', './js/app.js',
   './manifest.webmanifest', './manifest-test.webmanifest',
   './icon.svg', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
   './icon-dev.svg', './icon-192-dev.png', './icon-512-dev.png', './apple-touch-icon-dev.png'
@@ -62,8 +62,22 @@ async function cacheFirst(request) {
   return res;
 }
 
+/* A file shared from the Android helper app "Edgework Board-Sync" (share target in the manifest): keep it and open the
+   app, which imports it (js/boardsync.js). Its own cache name, so updates never clear it. */
+async function receiveShare(request) {
+  try {
+    const form = await request.formData();
+    const file = form.get('file');
+    const text = file && typeof file !== 'string' ? await file.text() : String(form.get('text') || '');
+    const cache = await caches.open('edgework-share|' + SCOPE);
+    await cache.put(SCOPE + '__shared', new Response(text, { headers: { 'Content-Type': 'application/json' } }));
+  } catch (e) { }
+  return Response.redirect(SCOPE + '?shared=1', 303);
+}
+
 self.addEventListener('fetch', event => {
   const req = event.request;
+  if (req.method === 'POST' && req.url === SCOPE + 'share-target') { event.respondWith(receiveShare(req)); return; }
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === self.location.origin && url.href.startsWith(SCOPE)) {

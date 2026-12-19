@@ -537,6 +537,7 @@ function mergePlan(p) {
 async function importText(text) {
   let data;
   try { data = JSON.parse(text); } catch (e) { toast(t('b_bad')); return; }
+  if (data && data.app === 'edgework-sync') { boardImport(data); return; }
   const list = Array.isArray(data) ? data : data && Array.isArray(data.entries) ? data.entries : null;
   if (!list) { toast(t('b_bad')); return; }
   const have = new Set(state.entries.map(e => e.id));
