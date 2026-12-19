@@ -84,9 +84,13 @@ setTimeout(bsReceiveShared, 300);
 
 Object.assign(I18N.de, {
   bs_title: 'Board-Boulder übernommen', bs_new: '{n} neue Boulder', bs_dupes: '{n} schon vorhanden', bs_bad: '{n} ohne passenden Grad übersprungen',
-  bs_show: 'Im Verlauf ansehen', bs_mirror: 'gespiegelt'
+  bs_show: 'Im Verlauf ansehen', bs_mirror: 'gespiegelt',
+  bs_s_title: 'Board-Sync (Android)', bs_s_dl: 'Helfer-App laden', bs_s_more: 'Anleitung',
+  bs_s_hint: 'Die Helfer-App holt geschaffte Boulder aus Kilter, Tension und Moonboard und schickt sie über das Teilen-Menü an Edgework. Edgework muss dafür über Chrome installiert sein.'
 });
 Object.assign(I18N.en, {
   bs_title: 'Board boulders added', bs_new: '{n} new boulders', bs_dupes: '{n} already there', bs_bad: '{n} skipped without a matching grade',
-  bs_show: 'Show in history', bs_mirror: 'mirrored'
+  bs_show: 'Show in history', bs_mirror: 'mirrored',
+  bs_s_title: 'Board sync (Android)', bs_s_dl: 'Get helper app', bs_s_more: 'Guide',
+  bs_s_hint: 'The helper app fetches sent boulders from Kilter, Tension and Moonboard and passes them to Edgework through the share menu. Edgework has to be installed through Chrome for this.'
 });
